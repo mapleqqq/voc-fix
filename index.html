@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOC 打标数据修复与统计</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">VOC 数据工具</div>
+  <nav class="nav">
+    <button class="tab-btn on" data-page="fix">数据修复</button>
+    <button class="tab-btn" data-page="stats">统计分析</button>
+  </nav>
+  <div class="file-tag" id="fileTag">未加载数据</div>
+</header>
+
+<!-- ============ 数据修复 ============ -->
+<main class="page" id="page-fix">
+  <div class="wrap">
+    <p class="sub">把「品牌一行、型号一行」的打标导出，合并成「帖子 × 型号 × 标签」一行的可用数据集。全部在浏览器本地处理，数据不会上传。</p>
+
+    <div class="card">
+      <div class="step"><b>1</b>上传原始数据</div>
+      <div class="drop" id="drop"><strong>点击或拖入 xlsx / csv</strong><br>原始导出或已修订的文件都可以，会自动跳过前面的筛选条件行</div>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+      <div class="row">
+        <span>型号库：<b id="libInfo">内置</b></span>
+        <button id="libUp">上传新型号库</button>
+        <button id="libDown">下载当前型号库</button>
+        <input type="file" id="libFile" accept=".xlsx,.xls,.csv" hidden>
+        <span>本品品牌 <input type="text" id="own" value="韶音/Shokz"></span>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <span>标签字典：<b id="dictInfo">内置</b></span>
+        <button id="dictUp">上传新标签字典</button>
+        <button id="dictDown">下载当前标签字典</button>
+        <input type="file" id="dictFile" accept=".xlsx,.xls,.csv" hidden>
+      </div>
+      <div class="msg" id="msg1"></div>
+    </div>
+
+    <div class="card hidden" id="s2">
+      <div class="step"><b>2</b>检查结果</div>
+      <div class="fmt" id="fmt"></div>
+      <div class="kpis4" id="fixKpis"></div>
+      <div class="msg" id="msg2"></div>
+      <details open>
+        <summary>将删除的空列（取消勾选即保留）<span id="emptyN"></span></summary>
+        <div class="cols" id="cols"></div>
+      </details>
+      <div class="tbl-wrap"><table class="grid" id="tbl"></table></div>
+      <div class="hint">仅预览前 50 行，蓝色表头为被修复的商品维度字段。</div>
+    </div>
+
+    <div class="card hidden" id="s3">
+      <div class="step"><b>3</b>下载</div>
+      <button class="primary" id="dl">下载修订后的数据</button>
+      <button class="primary ghost" id="goStats">去统计分析 →</button>
+    </div>
+  </div>
+</main>
+
+<!-- ============ 统计分析 ============ -->
+<main class="page hidden" id="page-stats">
+  <div class="empty" id="statsEmpty">
+    <div class="empty-box">
+      <div class="empty-t">还没有数据</div>
+      <div class="hint">上传原始导出或已修订的文件，会先自动修复再统计</div>
+      <button class="primary" id="statsUpload">上传数据</button>
+    </div>
+  </div>
+
+  <div class="hidden" id="statsBody">
+    <!-- 筛选栏 -->
+    <div class="fbar">
+      <div class="fbar-in">
+        <label class="viewsel" data-tip="标签按哪套标签树统计；数据统一到全局标签后，5 套树都可以切换">标签视角 <select id="tagView"></select></label>
+        <div class="filters" id="filters"></div>
+        <input class="search" id="kw" placeholder="搜索原声关键词">
+        <div class="seg" id="metric">
+          <button data-m="msg" class="on" data-tip="Id 去重后的消息条数">消息数</button>
+          <button data-m="tag" data-tip="带标签的行数（帖子×型号×标签）">标签量</button>
+        </div>
+        <label class="chk" data-tip="维度分析、标签排行、交叉透视中是否显示空值（如无型号）"><input type="checkbox" id="showEmpty"> 含空值</label>
+        <button class="link" id="reset">重置</button>
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="wrap wide">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="vtabs" id="vtabs">
+        <button data-v="overview" class="on">总览</button>
+        <button data-v="dim">维度分析</button>
+        <button data-v="tag">标签排行</button>
+        <button data-v="cross">交叉透视</button>
+        <span class="vsep">洞察</span>
+        <button data-v="matrix">优先级矩阵</button>
+        <button data-v="model">型号体检</button>
+        <button data-v="scene">场景关联</button>
+        <span class="vsep"></span>
+        <button data-v="detail">原声明细</button>
+        <span class="speed" id="speed"></span>
+        <button class="btn-dark" id="exportAll" style="margin-left:12px">导出全部统计</button>
+      </div>
+
+      <section class="view" id="v-overview"></section>
+      <section class="view hidden" id="v-dim"></section>
+      <section class="view hidden" id="v-tag"></section>
+      <section class="view hidden" id="v-cross"></section>
+      <section class="view hidden" id="v-matrix"></section>
+      <section class="view hidden" id="v-model"></section>
+      <section class="view hidden" id="v-scene"></section>
+      <section class="view hidden" id="v-detail"></section>
+    </div>
+  </div>
+</main>
+
+<div class="busy hidden" id="busy"><div class="busy-box"><div class="spin"></div><div id="busyT">解析中…</div><div class="hint">大文件解析需要十几秒，解析完成后统计都是毫秒级</div></div></div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+<div class="pop hidden" id="pop"></div>
+
+<script src="lib/xlsx.full.min.js"></script>
+<script src="data/models.js"></script>
+<script src="data/tags.js"></script>
+<script src="js/process.js"></script>
+<script src="js/tags.js"></script>
+<script src="js/stats.js"></script>
+<script src="js/app.js"></script>
+<script src="js/stats-ui.js"></script>
+<script src="js/insights.js"></script>
+</body>
+</html>
