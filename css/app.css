@@ -218,3 +218,5 @@ svg.mx circle:hover { fill-opacity:1; }
 .xt td.x0 { color:#c2c6cc; background:#fafbfc; } .xt td.x0.small { font-size:11px; }
 @media (max-width:1000px){ .mc-wrap.two { grid-template-columns:1fr; } }
 svg.mx .plab.dim { fill:var(--faint); font-size:11px; }
+.sheets { margin-top:10px; font-size:13px; color:var(--muted); background:var(--bg); border-radius:8px; padding:8px 12px; }
+.sheets select { border:1px solid var(--accent); color:var(--accent); border-radius:6px; padding:2px 6px; font:inherit; }

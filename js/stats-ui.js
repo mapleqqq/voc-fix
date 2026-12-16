@@ -20,7 +20,7 @@
 
   // ---------- 数据接入 ----------
   App.onData((res) => {
-    st.ds = S.build(res.rows); st.filters = {}; st.kw = ''; $('kw').value = ''; st.idSet = null;
+    st.ds = S.build(res.rows, res.header); st.filters = {}; st.kw = ''; $('kw').value = ''; st.idSet = null;
     st.tagView = st.ds.views.includes(res.report.defaultView) ? res.report.defaultView : (st.ds.views[0] || '');
     $('tagView').innerHTML = st.ds.views.map((v) => `<option ${v === st.tagView ? 'selected' : ''}>${v}</option>`).join('') || '<option>无</option>';
     st.tagLevel = lv()[0] || '全局标签'; st.xCol = st.tagLevel;

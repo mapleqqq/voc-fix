@@ -71,12 +71,11 @@
       seen[n] = (seen[n] || 0) + 1;
       return seen[n] > 1 ? `${n}_${seen[n]}` : n;
     });
-    const raw = aoa.slice(h + 1).filter((r) => r && r.some((v) => !isEmpty(v)));
-    const rows = raw.map((r) => {
-      const o = {};
-      header.forEach((c, i) => (o[c] = r[i] === undefined || r[i] === null ? '' : r[i]));
-      return o;
-    });
+    // 输入行保持为数组（不转对象，省内存）；用列下标取值
+    const rows = [];
+    for (let i = h + 1; i < aoa.length; i++) { const r = aoa[i]; if (r && r.some((v) => !isEmpty(v))) rows.push(r); }
+    const ci = {}; header.forEach((c, i) => { if (!(c in ci)) ci[c] = i; });
+    const g = (r, c) => { const v = r[ci[c]]; return v === undefined || v === null ? '' : v; };
 
     const has = (c) => header.includes(c);
     const tagCols = TAG_COLS.filter(has);
@@ -87,17 +86,17 @@
     // ---- 1. 按 Id 分组 ----
     const byId = new Map();
     rows.forEach((r, i) => {
-      const id = norm(r['Id']) || `__row${i}`;
+      const id = norm(g(r, 'Id')) || `__row${i}`;
       if (!byId.has(id)) byId.set(id, []);
       byId.get(id).push(r);
     });
 
     const firstVal = (list, col) => {
-      for (const r of list) if (!isEmpty(r[col])) return r[col];
+      for (const r of list) { const v = g(r, col); if (!isEmpty(v)) return v; }
       return '';
     };
-    const valsOf = (list, col) => uniq(list.flatMap((r) => split(r[col])));
-    const joined = (list, col) => uniq(list.map((r) => norm(r[col])).filter((v) => !isEmpty(v)));
+    const valsOf = (list, col) => uniq(list.flatMap((r) => split(g(r, col))));
+    const joined = (list, col) => uniq(list.map((r) => norm(g(r, col))).filter((v) => !isEmpty(v)));
 
     const out = [];
     const stats = { filled: {}, unmatched: {}, multiModelPosts: 0, noEntityRows: 0 };
@@ -105,13 +104,14 @@
 
     for (const [id, list] of byId) {
       // 帖子级字段：整个 Id 内取第一个非空值
+      // 帖子级字段只存一份，各输出行通过原型共享（大数据量时省内存）
       const post = {};
-      postCols.forEach((c) => (post[c] = firstVal(list, c)));
+      postCols.forEach((c) => { const v = firstVal(list, c); if (v !== '') post[c] = v; });
 
       // ---- 2. Id 内按标签分组 ----
       const byTag = new Map();
       for (const r of list) {
-        const key = tagCols.map((c) => norm(r[c])).join('\u0001');
+        const key = tagCols.map((c) => norm(g(r, c))).join('\u0001');
         if (!byTag.has(key)) byTag.set(key, []);
         byTag.get(key).push(r);
       }
@@ -138,7 +138,7 @@
         if (!models.length && !brands.length) stats.noEntityRows++;
 
         for (const e of entities) {
-          const row = Object.assign({}, post, tag);
+          const row = Object.assign(Object.create(post), tag);
           const libRec = e.model ? libMap.get(e.model) : null;
           if (e.model && !libRec) stats.unmatched[e.model] = (stats.unmatched[e.model] || 0) + 1;
 
@@ -208,6 +208,33 @@
     };
   }
 
+  /**
+   * 读表时的行裁剪器（流式读取用）：同一 Id 第二次出现时，只保留标签/商品维度列，
+   * 帖子级的长文本（标题、内容、链接…）只存第一份。处理结果与不裁剪完全一致。
+   */
+  function makeCompactor() {
+    const st = {};
+    return (sheet, arr, own) => {
+      let S = st[sheet] || (st[sheet] = { n: 0, keep: null, idCol: -1, seen: new Set() });
+      S.n++;
+      if (!S.keep) {
+        const row = arr.map(norm);
+        if (S.n <= 30 && row.includes('Id') && row.includes('型号')) {
+          S.idCol = row.indexOf('Id');
+          const k = new Set(['Id', '一级品类', ...TAG_COLS, ...ENTITY_COLS]);
+          S.keep = row.map((c) => k.has(c));
+        }
+        return true;
+      }
+      const id = arr[S.idCol];
+      if (id === undefined || id === '') return true;
+      // 存 Id 前先复制，否则会通过子串引用把整块 XML 留在内存里
+      if (!S.seen.has(id)) { S.seen.add(typeof id === 'string' && own ? own(id) : id); return true; }
+      for (let j = 0; j < arr.length; j++) if (arr[j] !== undefined && !S.keep[j]) delete arr[j];
+      return true;
+    };
+  }
+
   /** 空列识别：全空 / 全为 0 */
   function findEmpty(header, rows) {
     const emptyCols = [], zeroCols = [];
@@ -256,5 +283,5 @@
     return { main, report: rep };
   }
 
-  return { buildLibrary, findHeader, processSheet, buildOutput, findEmpty, norm, split };
+  return { buildLibrary, findHeader, processSheet, buildOutput, findEmpty, makeCompactor, norm, split };
 });

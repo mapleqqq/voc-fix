@@ -23,7 +23,7 @@
 
     <div class="card">
       <div class="step"><b>1</b>上传原始数据</div>
-      <div class="drop" id="drop"><strong>点击或拖入 xlsx / csv</strong><br>原始导出或已修订的文件都可以，会自动跳过前面的筛选条件行</div>
+      <div class="drop" id="drop"><strong>点击或拖入 xlsx / csv</strong><br>原始导出或已修订的文件都可以；自动跳过筛选条件行，多个 sheet 会自动识别与合并</div>
       <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
       <div class="row">
         <span>型号库：<b id="libInfo">内置</b></span>
@@ -39,6 +39,7 @@
         <input type="file" id="dictFile" accept=".xlsx,.xls,.csv" hidden>
       </div>
       <div class="msg" id="msg1"></div>
+      <div class="sheets hidden" id="sheets"></div>
     </div>
 
     <div class="card hidden" id="s2">
@@ -119,12 +120,14 @@
   </div>
 </main>
 
-<div class="busy hidden" id="busy"><div class="busy-box"><div class="spin"></div><div id="busyT">解析中…</div><div class="hint">大文件解析需要十几秒，解析完成后统计都是毫秒级</div></div></div>
+<div class="busy hidden" id="busy"><div class="busy-box"><div class="spin"></div><div id="busyT">解析中…</div><div class="hint">每 10 万行约需 10 秒，读完后统计都是毫秒级</div></div></div>
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast"></div>
 <div class="pop hidden" id="pop"></div>
 
 <script src="lib/xlsx.full.min.js"></script>
+<script src="lib/fflate.min.js"></script>
+<script src="js/xlsxio.js"></script>
 <script src="data/models.js"></script>
 <script src="data/tags.js"></script>
 <script src="js/process.js"></script>

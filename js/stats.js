@@ -50,7 +50,7 @@
   }
 
   /** 把行对象数组编码成列式数据集 */
-  function build(rows) {
+  function build(rows, header) {
     const n = rows.length;
     const ds = { n, cols: {}, dims: [], rows };
     const encode = (name, getter) => {
@@ -63,7 +63,8 @@
       }
       return { name, dict, codes, index };
     };
-    const has = (c) => rows.length && Object.prototype.hasOwnProperty.call(rows[0], c);
+    const hdr = new Set(header || (rows.length ? Object.keys(rows[0]) : []));
+    const has = (c) => hdr.has(c);
     ds.id = encode('Id', (r) => s(r['Id']));
     for (const d of DIMS) {
       if (d === '月份' || d === '周' || d === '日期') {
