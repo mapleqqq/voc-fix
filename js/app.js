@@ -174,12 +174,12 @@
       const head = rows[h].map((c) => { c = VOCFix.norm(c); return c.startsWith('型号') ? '型号' : c; });
       libRows = rows.slice(h + 1).map((r) => Object.fromEntries(head.map((c, i) => [c, r[i]])));
       lib = VOCFix.buildLibrary(libRows);
-      libLabel(f.name);
+      libLabel(f.name + '，仅本次临时使用');
       if (srcFile) rerun();
     }).catch((err) => msg('msg1', '型号库读取失败：' + err.message, 'err'));
   };
   $('libDown').onclick = () => {
-    const cols = ['品牌','型号','一级品类','二级品类','三级品类','价格带'];
+    const cols = ['品牌','型号','别名','一级品类','二级品类','三级品类','价格带'];
     App.exportSheets([['型号库', [cols].concat(libRows.map((r) => cols.map((c) => r[c] || '')))]], '型号库');
   };
 

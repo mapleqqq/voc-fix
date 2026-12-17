@@ -29,9 +29,14 @@
   const prefix = (s) => norm(s).split('/')[0];
 
   /** 型号库：rows 为对象数组，至少含「型号」「品牌」 */
+  // 模糊键：忽略大小写、空格和常见符号（保留 / 和括号内文字）
+  const fz = (s) => norm(s).toLowerCase().replace(/[\s\-_·.()（）【】\[\]'"]/g, '');
+  const PLACEHOLDER = new Set(['/', '-', '--', '—', '无', '暂无', '其他', '未知', 'null', 'none', 'n/a']);
+
   function buildLibrary(rows) {
-    const map = new Map();
+    const map = new Map(), fuzzy = new Map(), tail = new Map(), brands = new Map();
     const duplicates = [];
+    const addKey = (m, key, model) => { if (!m.has(key)) m.set(key, model); else if (m.get(key) !== model) m.set(key, null); }; // null = 有歧义
     for (const r of rows || []) {
       const model = norm(r['型号']);
       if (!model) continue;
@@ -39,8 +44,43 @@
       LIB_COLS.forEach((c) => (rec[c] = norm(r[c])));
       if (map.has(model)) { duplicates.push(model); continue; } // 重复型号保留第一条
       map.set(model, rec);
+      // 别名：同一型号在数据里的其他写法，用 | 或 ；分隔
+      const names = [model, ...norm(r['别名']).split(/[|｜;；]/).map(norm).filter(Boolean)];
+      for (const n of names) {
+        addKey(fuzzy, fz(n), model);
+        const t = n.includes('/') ? n.slice(n.indexOf('/') + 1) : n; // 去掉品牌前缀的型号部分
+        if (t) addKey(tail, fz(t), model);
+      }
+      const b = rec['品牌'];
+      if (b) { brands.set(fz(b), b); b.split('/').forEach((x) => x && brands.set(fz(x), b)); brands.set(fz(model.split('/')[0]), b); }
     }
-    return { map, duplicates: uniq(duplicates) };
+    return { map, fuzzy, tail, brands, duplicates: uniq(duplicates) };
+  }
+
+  /**
+   * 把数据里的型号写法解析成型号库的标准型号
+   * 返回 {kind:'empty'} 占位符 / {kind:'brand', brand} 其实只写了品牌 / {kind:'model', model, rec} 或 {kind:'model', model}（未匹配）
+   */
+  function resolveModel(lib, raw, rowBrand) {
+    const m = norm(raw);
+    if (!m || PLACEHOLDER.has(m.toLowerCase()) || /^[\/\s-]+$/.test(m)) return { kind: 'empty' };
+    if (!lib || !lib.map) return { kind: 'model', model: m };
+    const hit = (model) => (model ? { kind: 'model', model, rec: lib.map.get(model) } : null);
+    if (lib.map.has(m)) return hit(m);
+    const f = lib.fuzzy.get(fz(m)); if (f) return hit(f);
+    // 型号只写了品牌（如「索尼」）
+    if (lib.brands.has(fz(m))) return { kind: 'brand', brand: norm(rowBrand) || lib.brands.get(fz(m)) };
+    const bp = norm(rowBrand).split('/')[0];
+    if (!m.includes('/')) {
+      // 没写品牌前缀：用本行品牌补上，再按型号部分匹配
+      if (bp) { const g = lib.fuzzy.get(fz(bp + '/' + m)); if (g) return hit(g); }
+      const t = lib.tail.get(fz(m)); if (t) return hit(t);
+    } else {
+      // 品牌写法不同（如「声阔/AeroFit 2」）：按型号部分匹配，且唯一才算
+      const t = lib.tail.get(fz(m.slice(m.indexOf('/') + 1)));
+      if (t) return hit(t);
+    }
+    return { kind: 'model', model: m };
   }
 
   /** 在二维数组中定位表头行（含 Id 和 型号 的那一行） */
@@ -99,7 +139,7 @@
     const joined = (list, col) => uniq(list.map((r) => norm(g(r, col))).filter((v) => !isEmpty(v)));
 
     const out = [];
-    const stats = { filled: {}, unmatched: {}, multiModelPosts: 0, noEntityRows: 0 };
+    const stats = { filled: {}, unmatched: {}, multiModelPosts: 0, noEntityRows: 0, renamed: 0 };
     const fill = (col) => (stats.filled[col] = (stats.filled[col] || 0) + 1);
 
     for (const [id, list] of byId) {
@@ -130,17 +170,29 @@
         entCols.concat(['一级品类']).forEach((c) => (orig[c] = joined(grp, c)));
         const origOf = (c) => (orig[c] && orig[c].length ? orig[c] : joined(list, c)); // 标签组内没有就看整个帖子
 
+        // 型号解析：占位符丢掉、只写品牌的转成品牌、其余对到型号库的标准写法
+        const rowBrand = brands.length === 1 ? brands[0] : (idBrands.length === 1 ? idBrands[0] : '');
+        const ents = [], brandOnly = [];
+        for (const m of models) {
+          const r = resolveModel(lib, m, rowBrand);
+          if (r.kind === 'empty') continue;
+          if (r.kind === 'brand') { if (r.brand) brandOnly.push(r.brand); continue; }
+          if (!ents.some((x) => x.model === r.model)) ents.push({ model: r.model, raw: m, rec: r.rec || null });
+        }
+        models = ents.map((x) => x.model);
+        if (!ents.length && brandOnly.length && !brands.length) brands = uniq(brandOnly);
         // 实体列表：有型号按型号拆，否则按品牌拆
-        const entities = models.length
-          ? models.map((m) => ({ model: m }))
+        const entities = ents.length
+          ? ents
           : brands.length ? brands.map((b) => ({ brand: b })) : [{}];
         const single = entities.length === 1;
         if (!models.length && !brands.length) stats.noEntityRows++;
 
         for (const e of entities) {
           const row = Object.assign(Object.create(post), tag);
-          const libRec = e.model ? libMap.get(e.model) : null;
+          const libRec = e.model ? (e.rec || libMap.get(e.model) || null) : null;
           if (e.model && !libRec) stats.unmatched[e.model] = (stats.unmatched[e.model] || 0) + 1;
+          if (e.raw && e.raw !== e.model) { row['原始型号'] = e.raw; stats.renamed++; }
 
           // 原数据优先：仅当原值唯一且本组只有一个实体时，原值才明确属于该实体
           const pick = (col, libVal) => {
@@ -189,8 +241,14 @@
     // ---- 4. 空列识别 ----
     const { emptyCols, zeroCols } = findEmpty(header, result);
 
+    // 型号被改写成标准写法时，在「型号」后加一列「原始型号」备查
+    let outHeader = header;
+    if (stats.renamed && !header.includes('原始型号')) {
+      const at = header.indexOf('型号');
+      outHeader = header.slice(); outHeader.splice(at >= 0 ? at + 1 : outHeader.length, 0, '原始型号');
+    }
     return {
-      header,
+      header: outHeader,
       rows: result,
       emptyCols,
       zeroCols,
@@ -200,6 +258,7 @@
         posts: byId.size,
         outRows: result.length,
         multiModelPosts: stats.multiModelPosts,
+        renamed: stats.renamed,
         noEntityRows: stats.noEntityRows,
         filled: stats.filled,
         unmatched: Object.entries(stats.unmatched).sort((a, b) => b[1] - a[1]),
@@ -263,6 +322,7 @@
       ['帖子数（Id 去重）', R.posts],
       ['修订后行数', R.outRows],
       ['一帖多型号的帖子数', R.multiModelPosts],
+      ['型号改写为标准写法的行数', R.renamed || 0],
       ['无品牌无型号的行数', R.noEntityRows],
       ['删除的列', [...drop].join('、') || '无'],
       ...(R.tagFormat ? [['识别的数据格式', R.tagFormat], ['标签字典匹配', `${R.tagMatched} / ${R.tagTotal} 行`], ['已废弃标签行数', R.tagDeprecated]] : []),
@@ -283,5 +343,5 @@
     return { main, report: rep };
   }
 
-  return { buildLibrary, findHeader, processSheet, buildOutput, findEmpty, makeCompactor, norm, split };
+  return { buildLibrary, resolveModel, findHeader, processSheet, buildOutput, findEmpty, makeCompactor, norm, split };
 });
