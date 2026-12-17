@@ -223,7 +223,7 @@
     const warn = [];
     if (R.unmatched.length) warn.push('未匹配：' + R.unmatched.map(([m, n]) => `${m}(${n})`).join('、') + ' —— 这些行的空值无法补全，可更新型号库后重新上传');
     if (R.tagUnmatched.length) warn.push('标签字典未匹配：' + R.tagUnmatched.slice(0, 10).map(([m, n]) => `${m}(${n})`).join('、') + (R.tagUnmatched.length > 10 ? ` 等 ${R.tagUnmatched.length} 个` : ''));
-    if (R.tagConflictRows) warn.push(`${R.tagConflictRows} 行标签情感与字典定义不一致（${R.tagConflict.length} 种），例如 ${R.tagConflict.slice(0, 3).map(([k, n]) => `${k}(${n})`).join('、')}，可作为 AI 打标修正候选，明细见导出的「处理报告」`);
+    if (R.tagConflictRows) warn.push(`已按标签字典纠正 ${R.tagConflictRows.toLocaleString()} 行标签情感（${R.tagConflict.length} 种），例如 ${R.tagConflict.slice(0, 3).map(([k, n]) => `${k}(${n})`).join('、')}；原值保留在「原始标签情感」列，明细见导出的「处理报告」`);
     if (R.noEntityRows) warn.push(`${R.noEntityRows} 行原数据就没有品牌和型号，已原样保留`);
     msg('msg2', warn.join('；'), warn.length ? 'warn' : '');
     const cand = res.emptyCols.map((c) => [c, '全空']).concat(res.zeroCols.map((c) => [c, '全为 0']));

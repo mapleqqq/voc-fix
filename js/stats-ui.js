@@ -203,14 +203,16 @@
       html += `<div class="panel">${head('trend', '声量趋势', `按${mName()}`, legend() + sel)}${trendSvg(rows)}</div>`;
     }
     const lv3 = '全局标签', l1 = lv()[0];
-    const negRows = has('标签情感') ? S.byDim(ds, S.filter(ds, Object.assign({}, st.filters, { 标签情感: new Set(['负面']) }), st.kw, st.idSet), lv3) : [];
+    // 负面面板跟随情感筛选：筛选里不含负面时不强行显示负面
+    const sf = st.filters['标签情感'], negOk = !sf || sf.has('负面');
+    const negRows = has('标签情感') && negOk ? S.byDim(ds, S.filter(ds, Object.assign({}, st.filters, { 标签情感: new Set(['负面']) }), st.kw, st.idSet), lv3) : [];
     html += '<div class="g2">' +
       (has('平台') ? barPanel('p_plat', '平台分布', '平台', S.byDim(ds, idx, '平台'), 10) : '') +
       (has('三级品类') ? barPanel('p_cat', '品类分布', '三级品类', S.byDim(ds, idx, '三级品类').filter((r) => r.raw), 10) : '') +
       (has('型号') ? barPanel('p_model', '型号 Top 10', '型号', S.byDim(ds, idx, '型号').filter((r) => r.raw), 10) : '') +
       (has('品牌') ? barPanel('p_brand', '品牌 Top 10', '品牌', S.byDim(ds, idx, '品牌').filter((r) => r.raw), 10) : '') +
       (l1 && l1 !== '全局标签' ? barPanel('p_tag1', `${l1} Top 10`, l1, S.byDim(ds, idx, l1).filter((r) => r.raw), 10, `${st.tagView}视角 · 按${mName()}`) : '') +
-      (has('标签情感') ? barPanel('p_neg', '负面标签 Top 10', lv3, negRows.filter((r) => r.raw), 10, '质量关注 · 仅负面全局标签') : '') +
+      (has('标签情感') ? barPanel('p_neg', '负面标签 Top 10', lv3, negRows.filter((r) => r.raw), 10, negOk ? '质量关注 · 仅负面全局标签' : '当前「标签情感」筛选不含负面') : '') +
       '</div>';
     const v = $('v-overview'); v.innerHTML = html;
     bindActs(v); bindDrill(v);
@@ -297,7 +299,10 @@
     const levels = lv();
     if (!levels.includes(st.tagLevel)) st.tagLevel = levels[0];
     let idx = st.idx;
-    if (st.tagSent) idx = S.filter(st.ds, Object.assign({}, st.filters, { 标签情感: new Set([st.tagSent]) }), st.kw, st.idSet);
+    if (st.tagSent) {
+      const sf = st.filters['标签情感'];
+      idx = sf && !sf.has(st.tagSent) ? new Int32Array(0) : S.filter(st.ds, Object.assign({}, st.filters, { 标签情感: new Set([st.tagSent]) }), st.kw, st.idSet);
+    }
     const rows = dimRows(st.tagLevel, idx).filter((r) => r.raw);
     rows.forEach((r) => (r.path = (st.ds.parent[st.tagView] || {})[st.tagLevel + '|' + r.raw] || ''));
     const { th } = sortable('tag', [['', '#'], ['key', st.tagLevel], ['path', '上级标签'], ['msg', '消息数', 'r'], ['share', '提及率', 'r'], ['tag', '标签量', 'r'], ['negRate', '负面率', 'r'], ['', '情感构成']], rows, st.metric);

@@ -97,21 +97,36 @@
       matched++;
       r['全局标签'] = hit.key;
       TREE_COLS.forEach((c) => (r[c] = hit.rec[c] || ''));
-      if (!s(r['标签情感']) && hit.rec.情感) r['标签情感'] = hit.rec.情感;
-      else if (hit.rec.情感 && s(r['标签情感']) && s(r['标签情感']) !== hit.rec.情感) {
-        const k = `${hit.key}｜字典${hit.rec.情感}→打成${s(r['标签情感'])}`; conflict.set(k, (conflict.get(k) || 0) + 1); conflictRows++;
+      // 情感以标签字典为准：打标情感与字典不一致时纠正，原值留在「原始标签情感」
+      const want = hit.rec.情感, got = s(r['标签情感']);
+      if (want && !got) r['标签情感'] = want;
+      else if (want && got !== want) {
+        const k = `${hit.key}｜打成${got}→纠正为${want}`; conflict.set(k, (conflict.get(k) || 0) + 1); conflictRows++;
+        r['原始标签情感'] = got; r['标签情感'] = want;
       }
       if (hit.rec.废弃) { r['标签已废弃'] = '是'; deprecated++; }
     }
+    // 纠正情感后，同一帖子 + 型号 + 标签可能出现两行（原来正负各打了一次），合并为一行
+    let merged = 0;
+    if (conflictRows) {
+      const seen = new Set();
+      res.rows = res.rows.filter((r) => {
+        if (!r['全局标签']) return true;
+        const k = [r['Id'], r['品牌'], r['型号'], r['全局标签']].map(s).join('\u0001');
+        if (seen.has(k)) { merged++; return false; }
+        seen.add(k); return true;
+      });
+      res.report.outRows = res.rows.length;
+    }
     // 新列插到「标签情感」后面
-    const add = ['全局标签', ...TREE_COLS, '标签已废弃'].filter((c) => !has(c) || c === '全局标签');
+    const add = ['全局标签', ...(conflictRows ? ['原始标签情感'] : []), ...TREE_COLS, '标签已废弃'].filter((c) => !has(c) || c === '全局标签');
     let header = res.header.filter((c) => !add.includes(c));
     const at = header.indexOf('标签情感') >= 0 ? header.indexOf('标签情感') + 1 : header.length;
     header.splice(at, 0, ...add);
     res.header = header;
     const views = Object.keys(VIEWS).filter((v) => res.rows.some((r) => r[VIEWS[v][0]]));
     Object.assign(res.report, {
-      tagConflictRows: conflictRows, tagConflict: [...conflict].sort((a, b) => b[1] - a[1]),
+      tagConflictRows: conflictRows, tagConflict: [...conflict].sort((a, b) => b[1] - a[1]), tagMerged: merged,
       tagFormat: fmt, tagTotal: total, tagMatched: matched, tagDeprecated: deprecated,
       tagUnmatched: [...unmatched].sort((a, b) => b[1] - a[1]), tagViews: views,
       defaultView: fmt.startsWith('用研') ? '产品力' : (views.includes('产品维度') ? '产品维度' : views[0]),

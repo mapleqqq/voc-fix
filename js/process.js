@@ -334,7 +334,7 @@
       ...(R.unmatched.length ? R.unmatched : [['无', '']]),
       [],
       ...(R.tagUnmatched && R.tagUnmatched.length ? [[], ['标签字典中未匹配到的标签', '出现次数'], ...R.tagUnmatched] : []),
-      ...(R.tagConflict && R.tagConflict.length ? [[], ['标签情感与字典不一致（AI 打标修正候选）', '行数'], ...R.tagConflict] : []),
+      ...(R.tagConflict && R.tagConflict.length ? [[], ['按标签字典纠正的情感（AI 打标修正候选）', '行数'], ...R.tagConflict, ['纠正后合并的重复标签行', R.tagMerged || 0]] : []),
       ['型号库重复型号（取第一条）', R.libDuplicates.join('、') || '无'],
       [],
       ['原始筛选条件'],
