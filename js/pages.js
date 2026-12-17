@@ -1,6 +1,6 @@
 /* 洞察页：帕累托 / 问题漏斗 / 异动对比 / 安全事件 / 产品线对比 / 情感对比 / 人群画像 / 型号好差评 Top10 */
 (function () {
-  const U = window.VOCStatsUI;
+  const U = window.VOCStatsUI, App = window.VOCApp;
   const { st, S, esc, fmt, pct, p1, net, head, bindActs, bindDrill } = U;
   const $ = (id) => document.getElementById(id);
   const NEG = '#ec4647', POS = '#257de0', GRAY = '#b8bcc4';
@@ -16,6 +16,7 @@
   const cfg = {}, cache = { half: null, mask: null };
   const resetCfg = () => Object.assign(cfg, {
     p: { level: null, sent: '负面' },
+    n: { level: null, anchor: null, sent: '', sort: 'rate', min: 3 },
     f: { focus: null, by: '本竞品' },
     c: { unit: null, a: null, b: null, level: null, sent: '负面', min: 3 },
     l: { cat: null, min: 20 },
@@ -30,7 +31,7 @@
     const n = st.ds.id.dict.length, m = n >= 3000 ? 20 : n >= 1000 ? 10 : 5;
     cfg.l.min = cfg.s.min = cfg.t.min = m;
   });
-  U.on('view', () => { cfg.p.level = null; cfg.c.level = null; cfg.t.level = null; cfg.f.focus = null; });
+  U.on('view', () => { cfg.n.level = null; cfg.n.anchor = null; cfg.p.level = null; cfg.c.level = null; cfg.t.level = null; cfg.f.focus = null; });
 
   // ---------- 小工具 ----------
   function pick(idx, fn) { const out = new Int32Array(idx.length); let n = 0; for (let k = 0; k < idx.length; k++) if (fn(idx[k])) out[n++] = idx[k]; return out.subarray(0, n); }
@@ -175,25 +176,24 @@
     const S3 = stages.find((s) => s.k === '含产品体验标签'), S4 = stages.find((s) => s.k === '含负面体验'), S5 = c.focus ? stages[stages.length - (ds.hasInter ? 2 : 1)] : null, S6 = ds.hasInter && c.focus ? stages[stages.length - 1] : null;
     st.concl = `${fmt(max)} 条原声中，${fmt(S3.n)} 条谈到产品体验，其中 <b>${pct(S4.n, S3.n)}</b> 含负面体验${S5 ? `；负面属于「${esc(c.focus)}」的有 ${fmt(S5.n)} 条` : ''}${S6 && S6.n ? `，其中 ${fmt(S6.n)} 条是高互动帖，传播风险更大` : ''}`;
     st.tables.funnel = { name: '问题漏斗', aoa: [['阶段', '说明', '消息数', '占上一步', '占全部']].concat(stages.map((s, i) => [s.k, s.d, s.n, i ? pct(s.n, stages[i - 1].n) : '', pct(s.n, max)])) };
-    // 漏斗图：每层宽度按真实数量比例，相邻两层用斜边连接，显示收窄幅度
-    const W = 1100, cx = 560, maxW = 600, bh = 38, gap = 26, T = 6, minW = 3;
-    const H = T + stages.length * bh + (stages.length - 1) * gap + 6;
-    const wOf = (n) => (n ? Math.max(minW, n / max * maxW) : 0), yOf = (i) => T + i * (bh + gap);
+    // 漏斗图：每段上沿宽度 = 本层数量、下沿 = 下一层数量（真实比例），最后一段收成尖；右侧用虚线引出说明
+    const PAL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17']; // 分类色板 1–6 号，相邻两段可区分
+    const W = 1100, cx = 300, maxW = 540, sh = 68, T = 6, lx = 650;
+    const H = T + stages.length * sh + 6;
+    const wOf = (n) => (n ? Math.max(2, n / max * maxW) : 0);
     let g = '';
     stages.forEach((s, i) => {
-      const y = yOf(i), w = wOf(s.n), col = ramp[Math.min(i, ramp.length - 1)];
-      if (i) { // 连接段
-        const pw = wOf(stages[i - 1].n), py = yOf(i - 1) + bh;
-        g += `<polygon points="${cx - pw / 2},${py} ${cx + pw / 2},${py} ${cx + w / 2},${y} ${cx - w / 2},${y}" fill="${col}" opacity=".18"/>`;
-        g += `<line x1="${cx - pw / 2}" y1="${py}" x2="${cx - w / 2}" y2="${y}" stroke="${col}" stroke-width="1.5"/><line x1="${cx + pw / 2}" y1="${py}" x2="${cx + w / 2}" y2="${y}" stroke="${col}" stroke-width="1.5"/>`;
-        g += `<text class="ax" x="${cx + Math.max(pw, w) / 2 + 10}" y="${py + gap / 2 + 4}" style="fill:#666">↓ ${pct(s.n, stages[i - 1].n)}</text>`;
-      }
-      g += `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${bh}" rx="3" fill="${col}"/>`;
-      const inside = w > 70;
-      g += `<text x="${inside ? cx : cx + w / 2 + 8}" y="${y + bh / 2 + 5}" text-anchor="${inside ? 'middle' : 'start'}" style="font-size:14px;font-weight:650;fill:${inside && i >= 2 ? '#fff' : '#191919'}">${fmt(s.n)}</text>`;
-      g += `<text class="lab" x="12" y="${y + 15}" style="font-size:13.5px;font-weight:600">${esc(s.k)}</text><text class="lab mut" x="12" y="${y + 32}">${esc(s.d)}</text>`;
-      g += `<text class="ax" x="${W - 12}" y="${y + bh / 2 + 5}" text-anchor="end">占全部 ${pct(s.n, max)}</text>`;
-      if (i) g += `<rect class="hit" x="0" y="${y}" width="${W}" height="${bh}" data-st="${i}" data-tip="${esc(s.k)}：${fmt(s.n)} 条<br>占上一步 ${pct(s.n, stages[i - 1].n)} · 占全部 ${pct(s.n, max)}<br><i>点击查看原声</i>"/>`;
+      const y0 = T + i * sh, y1 = y0 + sh, ym = y0 + sh / 2, top = wOf(s.n), last = i === stages.length - 1;
+      const bot = last ? 0 : wOf(stages[i + 1].n), col = PAL[i % PAL.length];
+      g += last
+        ? `<path d="M${cx - top / 2},${y0} L${cx + top / 2},${y0} L${cx + 2.5},${y1 - 4} Q${cx},${y1} ${cx - 2.5},${y1 - 4} Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`
+        : `<polygon points="${cx - top / 2},${y0} ${cx + top / 2},${y0} ${cx + bot / 2},${y1} ${cx - bot / 2},${y1}" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`;
+      const ex = cx + (top + bot) / 4 + 8;
+      g += `<line x1="${ex}" x2="${lx - 14}" y1="${ym}" y2="${ym}" stroke="#c9ccd1" stroke-dasharray="4 4"/><circle cx="${ex - 4}" cy="${ym}" r="2.5" fill="${col}"/>`;
+      g += `<text x="${lx}" y="${y0 + 24}" style="font-size:14px;font-weight:600;fill:#191919">${esc(s.k)}<tspan dx="10" style="font-size:17px;font-weight:700">${fmt(s.n)}</tspan></text>`;
+      g += `<text class="ax" x="${lx}" y="${y0 + 42}" style="font-size:12px;fill:#666">${i ? `占上一步 ${pct(s.n, stages[i - 1].n)} · ` : ''}占全部 ${pct(s.n, max)}</text>`;
+      g += `<text class="ax" x="${lx}" y="${y0 + 58}">${esc(s.d)}</text>`;
+      g += `<rect class="hit" x="0" y="${y0}" width="${W}" height="${sh}" ${i ? `data-st="${i}"` : ''} data-tip="<b>${esc(s.k)}</b>：${fmt(s.n)} 条${i ? `<br>占上一步 ${pct(s.n, stages[i - 1].n)} · 占全部 ${pct(s.n, max)}<br><i>点击查看原声</i>` : ''}"/>`;
     });
     const fun = `<svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg>`;
     // 分组对比
@@ -220,8 +220,8 @@
         ${shown.map((x) => `<tr><td class="k" data-f="${esc(c.by)}" data-v="${esc(x.raw)}">${esc(x.key)}</td>${x.r.map((n) => `<td class="r">${fmt(n)}</td>`).join('')}
           <td class="r"><b>${pct(x.r[j4], x.r[j3])}</b></td>${S5 ? `<td class="r">${pct(x.r[j5], x.r[j3])}</td>` : ''}</tr>`).join('')}</tbody></table>${U.pagerHtml('funnel_g', rows.length, 10)}</div>`;
     }
-    v.innerHTML = `<div class="panel">${head('funnel', '问题漏斗', '每一步都是上一步的子集；颜色越深越聚焦', cats.length ? `聚焦问题 <select id="fFocus">${opt(cats.map((r) => [r.raw, `${r.key}（${r.msg}）`]), c.focus)}</select>` : '')}${fun}
-      <div class="note">「产品体验标签」按${esc(P1.replace('一级', ''))}标签树判断，场景、人群等中性标签不算；切换顶部「标签视角」为产品力可改用产品力口径。</div></div>${grp}`;
+    v.innerHTML = `<div class="panel">${head('funnel', '问题漏斗', '每一步都是上一步的子集，宽度按真实数量比例', cats.length ? `聚焦问题 <select id="fFocus">${opt(cats.map((r) => [r.raw, `${r.key}（${r.msg}）`]), c.focus)}</select>` : '')}${fun}
+      <div class="note">每段上沿宽度 = 这一步的消息数，下沿 = 下一步的消息数，都按真实比例画。「产品体验标签」按${esc(P1.replace('一级', ''))}标签树判断，场景、人群等中性标签不算；切换顶部「标签视角」为产品力可改用产品力口径。</div></div>${grp}`;
     v.querySelectorAll('[data-st]').forEach((el) => {
       const j = +el.dataset.st; if (!j) return;
       el.onclick = () => {
@@ -575,6 +575,141 @@
     }));
     v.querySelectorAll('[data-ids]').forEach((el) => (el.onclick = () => U.setIdFilter(el.dataset.ids === 'out' ? cache.lc.out : cache.lc.inn, el.dataset.ids === 'out' ? '转用竞品用户' : '竞品转入用户')));
     onSel('ppG', (x) => { c.group = x; U.refresh(); });
+    bindActs(v);
+  });
+
+  /* ===================== 标签关联 ===================== */
+  const SENT_COL = { 正面: POS, 负面: NEG, 中性: '#9aa0a6' };
+  function forceLayout(nodes, edges, W, H) {
+    const n = nodes.length, cx = W / 2, cy = H / 2;
+    nodes.forEach((d, i) => {
+      if (!i) { d.x = cx; d.y = cy; return; }
+      const a = (2 * Math.PI * (i - 1)) / (n - 1) - Math.PI / 2, rr = 150 + 40 * ((i - 1) % 3);
+      d.x = cx + rr * Math.cos(a) * 1.7; d.y = cy + rr * Math.sin(a); d.vx = 0; d.vy = 0;
+    });
+    for (let it = 0; it < 450; it++) {
+      const cool = 1 - it / 450;
+      for (let i = 1; i < n; i++) { nodes[i].fx = 0; nodes[i].fy = 0; }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const p = nodes[i], q = nodes[j]; let dx = (q.x - p.x) / 1.7, dy = q.y - p.y; const d2 = dx * dx + dy * dy + 0.01, d = Math.sqrt(d2);
+        let f = 5200 / d2; const minD = (i ? p.r : 70) + q.r + 30; if (d < minD) f += (minD - d) * 0.6;
+        dx /= d; dy /= d;
+        if (i) { p.fx -= dx * f; p.fy -= dy * f; } q.fx += dx * f; q.fy += dy * f;
+      }
+      for (const e of edges) {
+        const p = nodes[e.s], q = nodes[e.t]; let dx = (q.x - p.x) / 1.7, dy = q.y - p.y; const d = Math.sqrt(dx * dx + dy * dy) + 0.01;
+        const f = (d - e.len) * e.k; dx /= d; dy /= d;
+        if (e.s) { p.fx += dx * f; p.fy += dy * f; } if (e.t) { q.fx -= dx * f; q.fy -= dy * f; }
+      }
+      for (let i = 1; i < n; i++) {
+        const d = nodes[i]; d.fx += (cx - d.x) / 1.7 * 0.004; d.fy += (cy - d.y) * 0.004;
+        d.vx = (d.vx + d.fx) * 0.6; d.vy = (d.vy + d.fy) * 0.6;
+        const m = Math.hypot(d.vx, d.vy), lim = 18 * cool + 1; if (m > lim) { d.vx *= lim / m; d.vy *= lim / m; }
+        d.x += d.vx * 1.7; d.y += d.vy;
+        d.x = Math.max(70 + d.r, Math.min(W - 130 - d.r, d.x)); d.y = Math.max(20 + d.r, Math.min(H - 20 - d.r, d.y));
+      }
+    }
+  }
+  U.register('tagnet', function () {
+    const ds = st.ds, v = $('v-tagnet'), c = cfg.n, levels = U.lv();
+    if (!levels.includes(c.level)) c.level = levels.includes('全局标签') ? '全局标签' : levels[levels.length - 1];
+    const L = c.level, lc = ds.cols[L], se = ds.cols['标签情感'], nId = ds.id.dict.length, N = st.m.n || 1;
+    const all = S.byDim(ds, st.idx, L).filter((r) => r.raw).sort((a, b) => b.msg - a.msg);
+    if (!all.length) { v.innerHTML = '<div class="panel hint">当前筛选范围内没有标签</div>'; return; }
+    if (!all.some((r) => r.raw === c.anchor)) {
+      const negC = sentCode('负面');
+      const neg = se && negC !== undefined ? S.byDim(ds, pick(st.idx, (i) => se.codes[i] === negC), L).filter((r) => r.raw).sort((a, b) => b.msg - a.msg) : [];
+      c.anchor = (neg[0] || all[0]).raw;
+    }
+    const ac = lc.index.get(c.anchor);
+    // 提到锚点标签的帖子
+    const inA = new Uint8Array(nId); let nA = 0;
+    for (let k = 0; k < st.idx.length; k++) { const i = st.idx[k]; if (lc.codes[i] === ac) { const id = ds.id.codes[i]; if (!inA[id]) { inA[id] = 1; nA++; } } }
+    // 这些帖子里的其他标签
+    const sc = c.sent ? sentCode(c.sent) : null, cnt = new Map(), seen = new Set(), perId = new Map();
+    for (let k = 0; k < st.idx.length; k++) {
+      const i = st.idx[k], id = ds.id.codes[i]; if (!inA[id]) continue;
+      const l = lc.codes[i]; if (l === ac || !lc.dict[l]) continue;
+      if (c.sent && (!se || se.codes[i] !== sc)) continue;
+      let o = cnt.get(l); if (!o) cnt.set(l, (o = { n: 0, pos: 0, neg: 0, neu: 0 }));
+      const sv = se ? se.dict[se.codes[i]] : ''; if (sv === '正面') o.pos++; else if (sv === '负面') o.neg++; else o.neu++;
+      const key = l * nId + id; if (seen.has(key)) continue; seen.add(key); o.n++;
+      let arr = perId.get(id); if (!arr) perId.set(id, (arr = [])); arr.push(l);
+    }
+    const base = new Map(all.map((r) => [lc.index.get(r.raw), r.msg]));
+    const sentOf = (l, o) => {
+      if (L === '全局标签' && App.tagSent) { const t = App.tagSent(lc.dict[l]); if (t) return t; }
+      return o.neg > o.pos && o.neg >= o.neu ? '负面' : o.pos > o.neg && o.pos >= o.neu ? '正面' : '中性';
+    };
+    let rows = [...cnt].map(([l, o]) => {
+      const nAll = base.get(l) || o.n, rate = o.n / nA, lift = rate / (nAll / N);
+      return { l, raw: lc.dict[l], key: lc.dict[l], n: o.n, rate, lift, nAll, ex: o.n - nA * (nAll / N), sent: sentOf(l, o), path: pathOf(L, lc.dict[l]) };
+    }).filter((r) => r.n >= c.min);
+    rows.sort(c.sort === 'lift' ? (a, b) => b.lift - a.lift || b.n - a.n : (a, b) => b.n - a.n || b.lift - a.lift);
+    const aSent = L === '全局标签' && App.tagSent ? App.tagSent(c.anchor) : '';
+    st.tables.tagnet = { name: `标签关联-${c.anchor}`.slice(0, 31), aoa: [['锚点标签', c.anchor, '提到它的评论数', nA], [], [L, '上级标签', '情感', '同现评论数', '占锚点评论', '整体提及率', '提升度']]
+      .concat(rows.map((r) => [r.key, r.path, r.sent, r.n, p1(r.rate) + '%', p1(r.nAll / N) + '%', +r.lift.toFixed(2)])) };
+    const byN = rows.slice().sort((a, b) => b.n - a.n), hot = rows.filter((r) => r.n >= Math.max(c.min, 5) && r.lift >= 1.5).sort((a, b) => b.ex - a.ex)[0];
+    st.concl = `提到「${esc(c.anchor)}」的 <b>${fmt(nA)}</b> 条评论里，最常一起出现的是${byN.slice(0, 2).map((r) => `「${esc(r.key)}」（${p1(r.rate)}%）`).join('、') || '（无）'}` +
+      (hot ? `；比整体明显更常出现的是「${esc(hot.key)}」（整体的 ${hot.lift.toFixed(1)} 倍）` : '');
+    // ---- 排行图
+    const shown = U.pageSlice('tagnet', rows, 15), off = (st.pg.tagnet || 0) * 15, mx = Math.max(0.05, ...rows.map((r) => r.rate));
+    const rank = `<div class="tn-list">${shown.map((r, j) => `<div class="tn-r" data-l="${r.l}" data-tip="<b>${esc(r.key)}</b>${r.path ? '<br>' + esc(r.path) : ''}<br>同现 ${fmt(r.n)} 条 · 占锚点评论 ${p1(r.rate)}%<br>整体提及率 ${p1(r.nAll / N)}% · 提升度 ×${r.lift.toFixed(1)}<br><i>点击查看这些评论</i>">
+        <span class="i">${off + j + 1}</span><span class="k">${esc(r.key)}${r.path ? `<em>${esc(r.path)}</em>` : ''}</span>
+        <span class="tn-b"><i style="width:${r.rate / mx * 100}%;background:${SENT_COL[r.sent] || SENT_COL.中性}"></i></span>
+        <span class="v">${p1(r.rate)}%<em>${fmt(r.n)} 条</em></span><span class="lf ${r.lift >= 1.5 ? 'hi' : ''}">×${r.lift.toFixed(1)}</span></div>`).join('') || '<div class="hint">没有达到门槛的同现标签</div>'}</div>${U.pagerHtml('tagnet', rows.length, 15)}`;
+    // ---- 网状图
+    const K = 20, top = byN.slice(0, K), idxOf = new Map(top.map((r, j) => [r.l, j + 1]));
+    const maxN = Math.max(1, ...top.map((r) => r.n));
+    const nodes = [{ key: c.anchor, r: 26, anchor: true }].concat(top.map((r) => Object.assign({}, r, { r: 7 + 15 * Math.sqrt(r.n / maxN) })));
+    const pair = new Map();
+    perId.forEach((arr) => {
+      const t = arr.filter((l) => idxOf.has(l)).map((l) => idxOf.get(l)).sort((a, b) => a - b);
+      for (let x = 0; x < t.length; x++) for (let y = x + 1; y < t.length; y++) { const key = t[x] * 100 + t[y]; pair.set(key, (pair.get(key) || 0) + 1); }
+    });
+    const minPair = Math.max(2, Math.ceil(nA * 0.08));
+    const pairs = [...pair].filter(([, n]) => n >= minPair).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([key, n]) => ({ s: Math.floor(key / 100), t: key % 100, n }));
+    const maxP = Math.max(1, ...pairs.map((e) => e.n));
+    const edges = top.map((r, j) => ({ s: 0, t: j + 1, n: r.n, len: 170 + 150 * (1 - r.n / maxN), k: 0.03 }))
+      .concat(pairs.map((e) => ({ s: e.s, t: e.t, n: e.n, len: 200, k: 0.003 * (e.n / maxP) })));
+    const NW = 1100, NH = 540;
+    let svg = '';
+    if (top.length) {
+      forceLayout(nodes, edges, NW, NH);
+      pairs.forEach((e) => { const p = nodes[e.s], q = nodes[e.t]; svg += `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="#c9ccd1" stroke-width="${1 + 2.5 * e.n / maxP}" opacity=".7"/><line class="tn-eh" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" data-tip="${esc(p.key)} × ${esc(q.key)}<br>在这些评论里同时出现 ${e.n} 条"/>`; });
+      top.forEach((r, j) => { const q = nodes[j + 1]; svg += `<line x1="${nodes[0].x}" y1="${nodes[0].y}" x2="${q.x}" y2="${q.y}" stroke="${SENT_COL[r.sent] || SENT_COL.中性}" stroke-width="${1 + 7 * r.n / maxN}" opacity=".28"/>`; });
+      nodes.forEach((d) => {
+        svg += d.anchor ? `<circle cx="${d.x}" cy="${d.y}" r="${d.r}" fill="#191919" stroke="#fff" stroke-width="3"/><text x="${d.x}" y="${d.y + 5}" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">${fmt(nA)}</text>`
+          : `<circle class="tn-n" cx="${d.x}" cy="${d.y}" r="${d.r}" fill="${SENT_COL[d.sent] || SENT_COL.中性}" stroke="#fff" stroke-width="2" data-a="${esc(d.raw)}" data-tip="<b>${esc(d.key)}</b><br>同现 ${fmt(d.n)} 条 · ${p1(d.rate)}% · ×${d.lift.toFixed(1)}<br><i>点击：以它为中心</i>"/>`;
+      });
+      nodes.forEach((d) => {
+        svg += d.anchor ? `<text x="${d.x}" y="${d.y + d.r + 18}" text-anchor="middle" class="tn-lab" style="font-weight:700;font-size:14px">${esc(d.key)}</text>`
+          : `<text x="${d.x + d.r + 5}" y="${d.y + 4}" class="tn-lab">${esc(d.key.length > 14 ? d.key.slice(0, 13) + '…' : d.key)}</text>`;
+      });
+    }
+    const list = all.slice(0, 3000);
+    const ctrls = `<input id="tnQ" class="tn-q" list="tnList" value="${esc(c.anchor)}" placeholder="输入或选择标签"><datalist id="tnList">${list.map((r) => `<option value="${esc(r.raw)}">${fmt(r.msg)} 条</option>`).join('')}</datalist>` +
+      seg('tnLv', levels.map((l) => [l, U.lvName(l)]), L);
+    const ctrl2 = seg('tnS', [['', '全部'], ['负面', '负面'], ['正面', '正面'], ['中性', '中性']], c.sent) + seg('tnSort', [['rate', '按占比'], ['lift', '按提升度']], c.sort) + `<select id="tnMin">${opt([[2, '≥2 条'], [3, '≥3 条'], [5, '≥5 条'], [10, '≥10 条'], [20, '≥20 条']], c.min)}</select>`;
+    const legend = `<div class="legend" style="margin:0 0 6px"><span><i style="background:${NEG}"></i>负面</span><span><i style="background:${POS}"></i>正面</span><span><i style="background:#9aa0a6"></i>中性 / 场景</span><span style="margin-left:auto">占比 = 同现评论 / 提到锚点的评论；提升度 = 占比 / 该标签整体提及率</span></div>`;
+    v.innerHTML = `<div class="panel">${head('', '锚点标签', `选一个标签，看提到它的评论里还提到了什么${aSent ? ' · 该标签情感：' + aSent : ''}`, ctrls)}
+        <div class="tn-top"><b>${esc(c.anchor)}</b><span>提到它的评论 <b>${fmt(nA)}</b> 条，占全部 ${pct(nA, N)}</span><button class="act-btn" id="tnVoice">看这些原声</button></div></div>
+      <div class="panel">${head('tagnet', '关联排行', `${rows.length} 个同现标签`, ctrl2)}${legend}${rank}</div>
+      <div class="panel">${head('', '关联网络', `中心 = 锚点；只画同现最多的 ${top.length} 个标签。点圆圈换成以它为中心`)}
+        ${top.length ? `<svg class="ch tn-svg" viewBox="0 0 ${NW} ${NH}">${svg}</svg><div class="note">圆越大同现越多；锚点到各标签的连线越粗越常一起出现；灰色细线 = 这些标签之间也经常一起出现（≥ ${minPair} 条）。</div>` : '<div class="hint">没有同现标签</div>'}</div>`;
+    const setAnchor = (x) => { if (x && lc.index.has(x)) { c.anchor = x; U.refresh(); } };
+    const q = $('tnQ'); q.onchange = () => setAnchor(q.value.trim()); q.onkeydown = (e) => { if (e.key === 'Enter') setAnchor(q.value.trim()); };
+    v.querySelectorAll('.tn-n').forEach((el) => (el.onclick = () => setAnchor(el.dataset.a)));
+    v.querySelectorAll('.tn-r').forEach((el) => (el.onclick = () => {
+      const l = +el.dataset.l, ids = new Set();
+      for (let k = 0; k < st.idx.length; k++) { const i = st.idx[k], id = ds.id.codes[i]; if (inA[id] && lc.codes[i] === l && (!c.sent || se.codes[i] === sc)) ids.add(id); }
+      U.setIdFilter(ids, `${c.anchor} + ${lc.dict[l]}`);
+    }));
+    $('tnVoice').onclick = () => { const ids = new Set(); for (let id = 0; id < nId; id++) if (inA[id]) ids.add(id); U.setIdFilter(ids, `提到：${c.anchor}`); };
+    onSeg('tnLv', (x) => { c.level = x; c.anchor = null; U.refresh(); });
+    onSeg('tnS', (x) => { c.sent = x; U.refresh(); });
+    onSeg('tnSort', (x) => { c.sort = x; U.refresh(); });
+    onSel('tnMin', (x) => { c.min = +x; U.refresh(); });
     bindActs(v);
   });
 

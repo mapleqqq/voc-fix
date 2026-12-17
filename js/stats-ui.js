@@ -17,7 +17,7 @@
     ['概览', [['summary', '核心小结'], ['dist', '声量分布']]],
     ['问题洞察', [['pareto', '帕累托分析'], ['matrix', '优先级矩阵'], ['funnel', '问题漏斗'], ['change', '异动对比'], ['safety', '安全事件']]],
     ['产品对比', [['line', '产品线对比'], ['model', '型号体检'], ['senti', '情感对比']]],
-    ['用户洞察', [['scene', '场景关联'], ['persona', '人群画像']]],
+    ['用户洞察', [['tagnet', '标签关联'], ['scene', '场景关联'], ['persona', '人群画像']]],
     ['明细与报表', [['topn', '型号好差评 Top10'], ['dim', '维度分析'], ['tag', '标签排行'], ['cross', '交叉透视'], ['detail', '原声明细']]],
   ];
   const PAGES = NAV.flatMap(([g, items]) => items.map(([id, name]) => ({ id, name, g })));

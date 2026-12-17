@@ -372,3 +372,19 @@ svg.ch .hit { fill:transparent; cursor:pointer; } svg.ch .hit:hover { fill:rgba(
 .vtrans { margin-top:6px; padding:6px 10px; background:#f7f9fc; border-left:2px solid var(--accent); border-radius:0 6px 6px 0; }
 .vtrans > em { font-style:normal; font-size:11px; color:var(--accent); display:block; }
 .vtr { font-size:12px; color:var(--accent); padding:2px 0; display:block; }
+/* 标签关联 */
+.tn-q { border:1px solid var(--accent); border-radius:6px; padding:3px 8px; font:inherit; font-size:13px; width:220px; }
+.tn-top { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+.tn-top > b { font-size:20px; } .tn-top span { color:var(--muted); font-size:13px; } .tn-top span b { color:var(--text); font-variant-numeric:tabular-nums; }
+.tn-list { display:flex; flex-direction:column; }
+.tn-r { display:grid; grid-template-columns:28px minmax(0,1.2fr) minmax(0,2fr) 120px 56px; gap:10px; align-items:center; padding:5px 4px; border-bottom:1px solid var(--line2); font-size:13px; cursor:pointer; border-radius:4px; }
+.tn-r:hover { background:var(--bg); }
+.tn-r .i { color:var(--faint); font-variant-numeric:tabular-nums; }
+.tn-r .k { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tn-r .k em { font-style:normal; color:var(--faint); font-size:11.5px; margin-left:6px; }
+.tn-b { height:12px; background:var(--line2); border-radius:3px; overflow:hidden; } .tn-b i { display:block; height:100%; border-radius:0 3px 3px 0; }
+.tn-r .v { text-align:right; font-variant-numeric:tabular-nums; } .tn-r .v em { font-style:normal; color:var(--faint); font-size:11.5px; margin-left:6px; }
+.tn-r .lf { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; } .tn-r .lf.hi { color:var(--text); font-weight:650; }
+.tn-svg .tn-lab { font-size:12px; fill:#191919; paint-order:stroke; stroke:#fff; stroke-width:3px; stroke-linejoin:round; }
+.tn-svg .tn-n { cursor:pointer; } .tn-svg .tn-n:hover { stroke:#191919; }
+.tn-svg .tn-eh { stroke:transparent; stroke-width:8; }
