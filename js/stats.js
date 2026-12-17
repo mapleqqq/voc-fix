@@ -106,6 +106,32 @@
     const pos = cnt.slice(0, nId), rowsById = new Int32Array(n);
     for (let i = 0; i < n; i++) rowsById[pos[ds.id.codes[i]]++] = i;
     ds.idStart = cnt; ds.rowsById = rowsById;
+
+    // 消息级情感（好评率/差评率用）：优先用「消息情感」列，没有就按标签推算
+    const sent = new Int8Array(nId); // 1 正面 / -1 负面 / 0 中性、混合
+    let filled = 0;
+    if (has('消息情感')) for (let id = 0; id < nId; id++) {
+      const v = s(rows[rowsById[cnt[id]]]['消息情感']);
+      if (v) filled++;
+      sent[id] = v === '正面' ? 1 : v === '负面' ? -1 : 0;
+    }
+    ds.msgSentSrc = '消息情感';
+    if (filled < nId * 0.5) {
+      ds.msgSentSrc = '标签推算';
+      for (let id = 0; id < nId; id++) {
+        let p = false, q = false;
+        for (let k = cnt[id]; k < cnt[id + 1]; k++) { const e = s(rows[rowsById[k]]['标签情感']); if (e === '正面') p = true; else if (e === '负面') q = true; }
+        sent[id] = p && !q ? 1 : q && !p ? -1 : 0;
+      }
+    }
+    ds.msgSent = sent;
+    // 互动量（取帖子第一行）：总互动量，没有就点赞+评论+转发+收藏
+    const num = (v) => { const x = +String(v === undefined ? '' : v).replace(/,/g, ''); return Number.isFinite(x) ? x : 0; };
+    const inter = new Float64Array(nId);
+    const icols = has('总互动量') ? ['总互动量'] : ['点赞数', '评论数', '转发数', '收藏数'].filter(has);
+    ds.hasInter = icols.length > 0;
+    if (ds.hasInter) for (let id = 0; id < nId; id++) { const r = rows[rowsById[cnt[id]]]; let t = 0; for (const c of icols) t += num(r[c]); inter[id] = t; }
+    ds.inter = inter;
     return ds;
   }
 
@@ -248,5 +274,33 @@
     return out;
   }
 
-  return { DIMS, TREE, VIEWS, SENTI, build, filter, kpis, byDim, cross, details, cooccur, idsWith, toMonth, toDate, toWeek };
+  /** 命中行涉及的帖子 Id 集合 */
+  function idsOf(ds, idx) { const out = new Set(); for (let k = 0; k < idx.length; k++) out.add(ds.id.codes[idx[k]]); return out; }
+
+  /** 消息级汇总：消息数、好评（正面消息）、差评（负面消息） */
+  function msgTotals(ds, idx) {
+    const ids = idsOf(ds, idx); let pos = 0, neg = 0;
+    ids.forEach((id) => { const v = ds.msgSent[id]; if (v > 0) pos++; else if (v < 0) neg++; });
+    const n = ids.size;
+    return { n, pos, neg, good: n ? pos / n : 0, bad: n ? neg / n : 0, net: n ? (pos - neg) / n : 0 };
+  }
+
+  /** 按维度的消息级汇总（每组 Id 去重） */
+  function msgBy(ds, idx, dim, rowOk) {
+    const col = ds.cols[dim]; if (!col) return [];
+    const nId = ds.id.dict.length, G = col.dict.length;
+    const n = new Float64Array(G), pos = new Float64Array(G), neg = new Float64Array(G), seen = new Set();
+    for (let k = 0; k < idx.length; k++) {
+      const i = idx[k]; if (rowOk && !rowOk(i)) continue;
+      const g = col.codes[i], id = ds.id.codes[i], key = g * nId + id;
+      if (seen.has(key)) continue; seen.add(key);
+      n[g]++; const v = ds.msgSent[id]; if (v > 0) pos[g]++; else if (v < 0) neg[g]++;
+    }
+    const out = [];
+    for (let g = 0; g < G; g++) if (n[g]) out.push({ key: col.dict[g] || '(空)', raw: col.dict[g], n: n[g], pos: pos[g], neg: neg[g],
+      good: pos[g] / n[g], bad: neg[g] / n[g], net: (pos[g] - neg[g]) / n[g] });
+    return out;
+  }
+
+  return { DIMS, TREE, VIEWS, SENTI, build, filter, kpis, byDim, cross, details, cooccur, idsWith, idsOf, msgTotals, msgBy, toMonth, toDate, toWeek };
 });

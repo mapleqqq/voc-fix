@@ -73,49 +73,46 @@
     </div>
   </div>
 
-  <div class="hidden" id="statsBody">
-    <!-- 筛选栏 -->
-    <div class="fbar">
-      <div class="fbar-in">
-        <label class="viewsel" data-tip="标签按哪套标签树统计；数据统一到全局标签后，5 套树都可以切换">标签视角 <select id="tagView"></select></label>
-        <div class="filters" id="filters"></div>
-        <input class="search" id="kw" placeholder="搜索原声关键词">
-        <div class="seg" id="metric">
-          <button data-m="msg" class="on" data-tip="Id 去重后的消息条数">消息数</button>
-          <button data-m="tag" data-tip="带标签的行数（帖子×型号×标签）">标签量</button>
+  <div class="hidden shell" id="statsBody">
+    <!-- 左侧导航：每个条目是一页 -->
+    <aside class="snav" id="snav"></aside>
+
+    <div class="sbody">
+      <!-- 筛选栏（全局） -->
+      <div class="fbar">
+        <div class="fbar-in">
+          <label class="viewsel" data-tip="标签按哪套标签树统计；数据统一到全局标签后，5 套树都可以切换">标签视角 <select id="tagView"></select></label>
+          <div class="filters" id="filters"></div>
+          <input class="search" id="kw" placeholder="搜索原声关键词">
+          <div class="seg" id="metric">
+            <button data-m="msg" class="on" data-tip="Id 去重后的消息条数（净人数）">消息数</button>
+            <button data-m="tag" data-tip="带标签的行数（帖子×型号×标签）">标签量</button>
+          </div>
+          <label class="chk" data-tip="维度分析、标签排行、交叉透视中是否显示空值（如无型号）"><input type="checkbox" id="showEmpty"> 含空值</label>
+          <button class="link" id="reset">重置</button>
         </div>
-        <label class="chk" data-tip="维度分析、标签排行、交叉透视中是否显示空值（如无型号）"><input type="checkbox" id="showEmpty"> 含空值</label>
-        <button class="link" id="reset">重置</button>
-      </div>
-      <div class="chips" id="chips"></div>
-    </div>
-
-    <div class="wrap wide">
-      <div class="kpis" id="kpis"></div>
-
-      <div class="vtabs" id="vtabs">
-        <button data-v="overview" class="on">总览</button>
-        <button data-v="dim">维度分析</button>
-        <button data-v="tag">标签排行</button>
-        <button data-v="cross">交叉透视</button>
-        <span class="vsep">洞察</span>
-        <button data-v="matrix">优先级矩阵</button>
-        <button data-v="model">型号体检</button>
-        <button data-v="scene">场景关联</button>
-        <span class="vsep"></span>
-        <button data-v="detail">原声明细</button>
-        <span class="speed" id="speed"></span>
-        <button class="btn-dark" id="exportAll" style="margin-left:12px">导出全部统计</button>
+        <div class="chips" id="chips"></div>
       </div>
 
-      <section class="view" id="v-overview"></section>
-      <section class="view hidden" id="v-dim"></section>
-      <section class="view hidden" id="v-tag"></section>
-      <section class="view hidden" id="v-cross"></section>
-      <section class="view hidden" id="v-matrix"></section>
-      <section class="view hidden" id="v-model"></section>
-      <section class="view hidden" id="v-scene"></section>
-      <section class="view hidden" id="v-detail"></section>
+      <div class="pwrap">
+        <section class="view" id="v-summary"></section>
+        <section class="view hidden" id="v-dist"></section>
+        <section class="view hidden" id="v-pareto"></section>
+        <section class="view hidden" id="v-matrix"></section>
+        <section class="view hidden" id="v-funnel"></section>
+        <section class="view hidden" id="v-change"></section>
+        <section class="view hidden" id="v-safety"></section>
+        <section class="view hidden" id="v-line"></section>
+        <section class="view hidden" id="v-model"></section>
+        <section class="view hidden" id="v-senti"></section>
+        <section class="view hidden" id="v-scene"></section>
+        <section class="view hidden" id="v-persona"></section>
+        <section class="view hidden" id="v-topn"></section>
+        <section class="view hidden" id="v-dim"></section>
+        <section class="view hidden" id="v-tag"></section>
+        <section class="view hidden" id="v-cross"></section>
+        <section class="view hidden" id="v-detail"></section>
+      </div>
     </div>
   </div>
 </main>
@@ -136,5 +133,6 @@
 <script src="js/app.js"></script>
 <script src="js/stats-ui.js"></script>
 <script src="js/insights.js"></script>
+<script src="js/pages.js"></script>
 </body>
 </html>
