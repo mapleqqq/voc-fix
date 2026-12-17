@@ -558,6 +558,14 @@
     if (full) _dd = { idx: st.idx, ds: st.ds, list };
     return list;
   }
+  // 抖音等平台的标题就是正文（去掉换行），标题和正文重复时不再显示标题
+  const squash = (t) => String(t || '').replace(/[\s\u3000]+/g, '');
+  function showTitle(r) {
+    const t = squash(r['标题']), c = squash(r['消息内容']);
+    if (!t) return false;
+    if (!c) return true;
+    return !(c.startsWith(t) || t.startsWith(c) || (t.length > 30 && c.includes(t.slice(0, 30))));
+  }
   // 原声列表（详情页与安全事件页共用）
   function voiceList(list, pgId, size, opts = {}) {
     const shown = pageSlice(pgId, list, size), all = !!st.expandAll;
@@ -568,7 +576,7 @@
         <div class="vmeta"><span>${esc(o.r['发布时间'])}</span><span>${esc(o.r['平台'])}</span>${o.r['国家'] ? `<span>${esc(o.r['国家'])}</span>` : ''}${o.r['消息类型'] ? `<span>${esc(o.r['消息类型'])}</span>` : ''}<b>${esc([...o.models].join('、') || o.r['品牌'] || '')}</b><span>${esc(o.r['用户名'])}</span>
           ${st.ds.hasInter ? `<span>互动 ${fmt(st.ds.inter[o.id])}</span>` : ''}
           <span class="vops"><button class="link vcopy" title="复制标题、正文、链接">复制原文</button>${o.r['链接'] ? `<a href="${esc(o.r['链接'])}" target="_blank" rel="noopener" title="原帖可能已删除，正文以本页为准">原文 ↗</a>` : ''}</span></div>
-        ${o.r['标题'] ? `<div class="vtitle">${hl(o.r['标题'])}</div>` : ''}<div class="vtext ${all ? '' : 'clamp'}">${hl(o.r['消息内容'])}</div>
+        ${showTitle(o.r) ? `<div class="vtitle">${hl(o.r['标题'])}</div>` : ''}<div class="vtext ${all ? '' : 'clamp'}">${hl(o.r['消息内容'])}</div>
         <button class="link vmore hidden">展开全文 ▾</button>
         <div class="vtags">${[...o.tags].map(([t, s]) => `<span class="vtag ${s === '正面' ? 'p' : s === '负面' ? 'n' : ''} ${mark(t) ? 'hl' : ''}">${esc(t)}</span>`).join('')}</div></div>`).join('') || '<div class="hint">无数据</div>'}</div>
       ${pagerHtml(pgId, list.length, size)}`;
@@ -581,7 +589,7 @@
       btn.onclick = () => { const c = tx.classList.toggle('clamp'); btn.textContent = c ? '展开全文 ▾' : '收起 ▴'; };
       it.querySelector('.vcopy').onclick = () => {
         const o = list[off + +it.dataset.i];
-        const text = [o.r['标题'], o.r['消息内容'], `—— ${o.r['用户名'] || ''} ${o.r['发布时间'] || ''} ${o.r['平台'] || ''}`, o.r['链接']].filter(Boolean).join('\n');
+        const text = [showTitle(o.r) ? o.r['标题'] : '', o.r['消息内容'], `—— ${o.r['用户名'] || ''} ${o.r['发布时间'] || ''} ${o.r['平台'] || ''}`, o.r['链接']].filter(Boolean).join('\n');
         const done = () => App.toast('已复制原文');
         if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done)); else fallbackCopy(text, done);
       };
