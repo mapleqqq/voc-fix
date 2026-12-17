@@ -566,6 +566,25 @@
     if (!c) return true;
     return !(c.startsWith(t) || t.startsWith(c) || (t.length > 30 && c.includes(t.slice(0, 30))));
   }
+  // ---------- 海外原声翻译 ----------
+  // 优先用导出里自带的「翻译后的内容标题 / 翻译后的结果 / 翻译后的ASR」；没有时可用浏览器本地翻译（Chrome 新版，数据不出本机）
+  const cjk = (t) => { const x = String(t || '').replace(/[\s\d\p{P}\p{S}]/gu, ''); if (!x) return true; const n = (x.match(/[\u4e00-\u9fff]/g) || []).length; return n / x.length > 0.3; };
+  const isZh = (r) => { const l = String(r['消息语种'] || ''); if (l) return /中|zh|chinese/i.test(l); return cjk(r['标题']) && cjk(r['消息内容']); };
+  function trOf(r) {
+    if (isZh(r)) return null;
+    const t = String(r['翻译后的内容标题'] || '').trim(), c = String(r['翻译后的结果'] || r['翻译后的ASR'] || '').trim();
+    const same = (a, b) => squash(a) === squash(b);
+    return { title: t && !same(t, r['标题']) ? t : '', text: c && !same(c, r['消息内容']) ? c : '' };
+  }
+  const localTr = {}; // Id → 本地翻译结果
+  const canLocal = () => typeof self.Translator !== 'undefined' && typeof self.LanguageDetector !== 'undefined';
+  async function translateLocal(text) {
+    const det = await self.LanguageDetector.create(), [best] = await det.detect(text);
+    const src = best && best.detectedLanguage && best.detectedLanguage !== 'und' ? best.detectedLanguage : 'en';
+    if (src.startsWith('zh')) return text;
+    const tr = await self.Translator.create({ sourceLanguage: src, targetLanguage: 'zh' });
+    return tr.translate(text);
+  }
   // 原声列表（详情页与安全事件页共用）
   function voiceList(list, pgId, size, opts = {}) {
     const shown = pageSlice(pgId, list, size), all = !!st.expandAll;
@@ -573,10 +592,20 @@
     const hl = (t) => { const e = esc(t); return kw ? e.replace(new RegExp(kw, 'gi'), (m) => `<mark>${m}</mark>`) : e; };
     const mark = opts.mark || (() => false);
     return `<div class="vlist" data-vl="${pgId}">${shown.map((o, i) => `<div class="vitem" data-i="${i}">
-        <div class="vmeta"><span>${esc(o.r['发布时间'])}</span><span>${esc(o.r['平台'])}</span>${o.r['国家'] ? `<span>${esc(o.r['国家'])}</span>` : ''}${o.r['消息类型'] ? `<span>${esc(o.r['消息类型'])}</span>` : ''}<b>${esc([...o.models].join('、') || o.r['品牌'] || '')}</b><span>${esc(o.r['用户名'])}</span>
+        <div class="vmeta"><span>${esc(o.r['发布时间'])}</span><span>${esc(o.r['平台'])}</span>${o.r['消息语种'] && !isZh(o.r) ? `<span>${esc(o.r['消息语种'])}</span>` : ''}${o.r['国家'] ? `<span>${esc(o.r['国家'])}</span>` : ''}${o.r['消息类型'] ? `<span>${esc(o.r['消息类型'])}</span>` : ''}<b>${esc([...o.models].join('、') || o.r['品牌'] || '')}</b><span>${esc(o.r['用户名'])}</span>
           ${st.ds.hasInter ? `<span>互动 ${fmt(st.ds.inter[o.id])}</span>` : ''}
           <span class="vops"><button class="link vcopy" title="复制标题、正文、链接">复制原文</button>${o.r['链接'] ? `<a href="${esc(o.r['链接'])}" target="_blank" rel="noopener" title="原帖可能已删除，正文以本页为准">原文 ↗</a>` : ''}</span></div>
-        ${showTitle(o.r) ? `<div class="vtitle">${hl(o.r['标题'])}</div>` : ''}<div class="vtext ${all ? '' : 'clamp'}">${hl(o.r['消息内容'])}</div>
+        ${(() => {
+          const tr = trOf(o.r), lt = localTr[o.r['Id']], mode = st.lang || 'both';
+          const trT = tr && tr.title, trC = tr && (tr.text || lt);
+          const orig = `${showTitle(o.r) ? `<div class="vtitle">${hl(o.r['标题'])}</div>` : ''}<div class="vtext ${all ? '' : 'clamp'}">${hl(o.r['消息内容'])}</div>`;
+          if (!tr) return orig;
+          if (!trT && !trC) return orig + (canLocal() ? `<button class="link vtr" data-tr="${i}">翻译成中文（本地）</button>` : '<span class="muted">无译文</span>');
+          const trans = `<div class="vtrans"><em>译文${lt && !tr.text ? '（本地翻译）' : ''}</em>${trT ? `<div class="vtitle">${hl(trT)}</div>` : ''}${trC ? `<div class="vtext ${all ? '' : 'clamp'}">${hl(trC)}</div>` : ''}</div>`;
+          if (mode === 'tr') return trans;
+          if (mode === 'orig') return orig;
+          return orig + trans;
+        })()}
         <button class="link vmore hidden">展开全文 ▾</button>
         <div class="vtags">${[...o.tags].map(([t, s]) => `<span class="vtag ${s === '正面' ? 'p' : s === '负面' ? 'n' : ''} ${mark(t) ? 'hl' : ''}">${esc(t)}</span>`).join('')}</div></div>`).join('') || '<div class="hint">无数据</div>'}</div>
       ${pagerHtml(pgId, list.length, size)}`;
@@ -584,28 +613,39 @@
   function bindVoices(root, list, pgId, size) {
     const off = (st.pg[pgId] || 0) * size;
     root.querySelectorAll(`[data-vl="${pgId}"] .vitem`).forEach((it) => {
-      const tx = it.querySelector('.vtext'), btn = it.querySelector('.vmore');
-      if (tx.classList.contains('clamp') && tx.scrollHeight > tx.clientHeight + 2) btn.classList.remove('hidden');
-      btn.onclick = () => { const c = tx.classList.toggle('clamp'); btn.textContent = c ? '展开全文 ▾' : '收起 ▴'; };
+      const txs = [...it.querySelectorAll('.vtext')], btn = it.querySelector('.vmore');
+      if (txs.some((tx) => tx.classList.contains('clamp') && tx.scrollHeight > tx.clientHeight + 2)) btn.classList.remove('hidden');
+      btn.onclick = () => { let c = true; txs.forEach((tx) => (c = tx.classList.toggle('clamp'))); btn.textContent = c ? '展开全文 ▾' : '收起 ▴'; };
+      const tb = it.querySelector('.vtr');
+      if (tb) tb.onclick = async () => {
+        const o = list[off + +it.dataset.i]; tb.textContent = '翻译中…（首次需下载语言包）'; tb.disabled = true;
+        try { localTr[o.r['Id']] = await translateLocal([o.r['标题'], o.r['消息内容']].filter(Boolean).join('\n')); const keep = st.pg; renderPage(); st.pg = keep; }
+        catch (e) { tb.textContent = '本地翻译不可用：' + e.message; }
+      };
       it.querySelector('.vcopy').onclick = () => {
         const o = list[off + +it.dataset.i];
-        const text = [showTitle(o.r) ? o.r['标题'] : '', o.r['消息内容'], `—— ${o.r['用户名'] || ''} ${o.r['发布时间'] || ''} ${o.r['平台'] || ''}`, o.r['链接']].filter(Boolean).join('\n');
+        const tr = trOf(o.r), trText = tr ? [tr.title, tr.text || localTr[o.r['Id']]].filter(Boolean).join('\n') : '';
+        const text = [showTitle(o.r) ? o.r['标题'] : '', o.r['消息内容'], trText ? '【译文】' + trText : '', `—— ${o.r['用户名'] || ''} ${o.r['发布时间'] || ''} ${o.r['平台'] || ''}`, o.r['链接']].filter(Boolean).join('\n');
         const done = () => App.toast('已复制原文');
         if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done)); else fallbackCopy(text, done);
       };
     });
   }
-  const detailTable = (list) => [['Id', '发布时间', '平台', '国家', '品牌', '型号', '标题', '消息内容', '标签（情感）', '消息情感', '互动量', '链接']]
+  const detailTable = (list) => [['Id', '发布时间', '平台', '国家', '品牌', '型号', '标题', '消息内容', '消息语种', '译文标题', '译文', '标签（情感）', '消息情感', '互动量', '链接']]
     .concat(list.map((o) => [o.r['Id'], o.r['发布时间'], o.r['平台'], o.r['国家'], o.r['品牌'], [...o.models].join('；'), o.r['标题'], o.r['消息内容'],
+      o.r['消息语种'] || '', (trOf(o.r) || {}).title || '', ((t) => (t ? t.text || localTr[o.r['Id']] || '' : ''))(trOf(o.r)),
       [...o.tags].map(([t, s]) => `${t}(${s})`).join('；'), o.r['消息情感'], st.ds.hasInter ? st.ds.inter[o.id] : '', o.r['链接']]));
   function renderDetail() {
     const list = detailData(), all = !!st.expandAll;
     st.tables.detail = { name: '原声明细', aoa: detailTable(list) };
-    const toggle = `<div class="seg" id="expAll"><button data-e="0" class="${all ? '' : 'on'}">摘要</button><button data-e="1" class="${all ? 'on' : ''}">全部展开</button></div>`;
+    const anyTr = list.some((o) => !isZh(o.r));
+    const lang = anyTr ? `<div class="seg" id="langSel">${[['both', '原文+译文'], ['tr', '只看译文'], ['orig', '只看原文']].map(([k, n]) => `<button data-l="${k}" class="${(st.lang || 'both') === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : '';
+    const toggle = lang + `<div class="seg" id="expAll"><button data-e="0" class="${all ? '' : 'on'}">摘要</button><button data-e="1" class="${all ? 'on' : ''}">全部展开</button></div>`;
     st.concl = `共 ${list.length.toLocaleString()} 条消息，按发布时间倒序；导出为全部消息`;
     const v = $('v-detail');
     v.innerHTML = `<div class="panel">${head('detail', '原声明细', '每页 20 条 · 原帖删除也能看到全文', toggle)}${voiceList(list, 'detail', 20)}</div>`;
     bindVoices(v, list, 'detail', 20);
+    if ($('langSel')) $('langSel').onclick = (e) => { if (e.target.dataset.l) { st.lang = e.target.dataset.l; const keep = st.pg; renderPage(); st.pg = keep; } };
     $('expAll').onclick = (e) => { if (e.target.dataset.e !== undefined) { st.expandAll = e.target.dataset.e === '1'; const keep = st.pg; renderPage(); st.pg = keep; } };
     bindActs(v);
   }

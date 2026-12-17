@@ -154,7 +154,7 @@
       if (idSet && !idSet.has(ds.id.codes[i])) continue;
       if (kw) {
         const r = ds.rows[i];
-        if (!(s(r['标题']) + ' ' + s(r['消息内容'])).toLowerCase().includes(kw)) continue;
+        if (!(s(r['标题']) + ' ' + s(r['消息内容']) + ' ' + s(r['翻译后的内容标题']) + ' ' + s(r['翻译后的结果'])).toLowerCase().includes(kw)) continue;
       }
       out[k++] = i;
     }

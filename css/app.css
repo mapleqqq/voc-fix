@@ -369,3 +369,6 @@ svg.ch .hit { fill:transparent; cursor:pointer; } svg.ch .hit:hover { fill:rgba(
 .ph h3, .ph .seg button, .ph .act-btn, .ph select { white-space:nowrap; }
 .ph .sub2 { flex:1 1 240px; min-width:0; }
 .ph .acts { flex-wrap:wrap; justify-content:flex-end; }
+.vtrans { margin-top:6px; padding:6px 10px; background:#f7f9fc; border-left:2px solid var(--accent); border-radius:0 6px 6px 0; }
+.vtrans > em { font-style:normal; font-size:11px; color:var(--accent); display:block; }
+.vtr { font-size:12px; color:var(--accent); padding:2px 0; display:block; }
