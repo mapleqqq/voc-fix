@@ -101,7 +101,7 @@
       shown.forEach((r, i) => {
         const bx = x(i) + (bw - w) / 2, by = y(r.share), h = y(0) - by, fill = r.cls === 'a' ? color : GRAY;
         g += h > 5 ? `<path d="M${bx},${y(0)} V${by + 4} Q${bx},${by} ${bx + 4},${by} H${bx + w - 4} Q${bx + w},${by} ${bx + w},${by + 4} V${y(0)} Z" fill="${fill}"/>` : `<rect x="${bx}" y="${by}" width="${w}" height="${Math.max(1, h)}" fill="${fill}"/>`;
-        if (i < 3) g += `<text class="ax" x="${bx + w / 2}" y="${by - 5}" text-anchor="middle" style="fill:#666">${p1(r.share)}%</text>`;
+        if (i < 3 && i > 0) g += `<text class="ax" x="${bx + w / 2}" y="${by - 5}" text-anchor="middle" style="fill:#666">${p1(r.share)}%</text>`;
         const lab = r.key.length > 8 ? r.key.slice(0, 7) + '…' : r.key;
         g += `<text class="lab" transform="translate(${bx + w / 2 + 4},${y(0) + 12}) rotate(-38)" text-anchor="end">${esc(lab)}</text>`;
       });
@@ -109,11 +109,13 @@
       g += `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#191919" stroke-width="2" stroke-linejoin="round"/>`;
       pts.forEach(([px, py]) => (g += `<circle cx="${px}" cy="${py}" r="3.5" fill="#191919" stroke="#fff" stroke-width="1.5"/>`));
       const cross = shown.findIndex((r) => r.cum >= 0.8), lastI = N - 1;
-      [cross, lastI].filter((i, j, a) => i >= 0 && a.indexOf(i) === j).forEach((i) => {
+      [0, cross, lastI].filter((i, j, a) => i >= 0 && a.indexOf(i) === j).forEach((i) => {
         g += `<text class="ax" x="${pts[i][0]}" y="${pts[i][1] - 9}" text-anchor="middle" style="fill:#191919;font-weight:600">${p1(shown[i].cum)}%</text>`;
       });
-      shown.forEach((r, i) => (g += `<rect class="hit" x="${x(i)}" y="${T}" width="${bw}" height="${H - T - B + 4}" data-pi="${i}" data-tip="<b>${esc(r.key)}</b>${r.path ? '<br>' + esc(r.path) : ''}<br>提及消息 ${fmt(r.msg)} · 占比 ${p1(r.share)}%<br>累计占比 ${p1(r.cum)}%<br><i>点击查看原声</i>"/>`));
-      chart = `<div class="legend" style="margin:0 0 4px"><span><i style="background:${color}"></i>关键少数（累计到 80% 的项）</span><span><i style="background:${GRAY}"></i>其余</span><span><i style="background:#191919;height:2px;vertical-align:3px"></i>累计占比</span><span style="margin-left:auto">柱子与折线共用左侧百分比刻度</span></div>
+      const hw = Math.min(bw, w + 40);
+      shown.forEach((r, i) => (g += `<rect class="hit" x="${x(i) + (bw - hw) / 2}" y="${T}" width="${hw}" height="${H - T - B + 4}" data-pi="${i}" data-tip="<b>${esc(r.key)}</b>${r.path ? '<br>' + esc(r.path) : ''}<br>提及消息 ${fmt(r.msg)} · 占比 ${p1(r.share)}%<br>累计占比 ${p1(r.cum)}%<br><i>点击查看原声</i>"/>`));
+      const few = rows.length < 4 ? `<div class="callout" style="margin:0 0 10px">当前只有 ${rows.length} 个${esc(U.lvLabel(L))}，帕累托看不出集中度。试试切换到更细的层级${levels.filter((l) => l !== L).length ? '（右上角「' + esc(U.lvName(levels[levels.length - 1])) + '」）' : ''}，或放宽筛选。</div>` : '';
+      chart = few + `<div class="legend" style="margin:0 0 4px"><span><i style="background:${color}"></i>关键少数（累计到 80% 的项）</span><span><i style="background:${GRAY}"></i>其余</span><span><i style="background:#191919;height:2px;vertical-align:3px"></i>累计占比</span><span style="margin-left:auto">柱子与折线共用左侧百分比刻度</span></div>
         <svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg>${rows.length > N ? `<div class="note">图中显示前 ${N} 项；其余 ${rows.length - N} 项合计占 ${p1(1 - shown[N - 1].cum)}%，见下表</div>` : ''}`;
     }
     const tRows = U.pageSlice('pareto', rows, 15), off = (st.pg.pareto || 0) * 15;
@@ -173,10 +175,27 @@
     const S3 = stages.find((s) => s.k === '含产品体验标签'), S4 = stages.find((s) => s.k === '含负面体验'), S5 = c.focus ? stages[stages.length - (ds.hasInter ? 2 : 1)] : null, S6 = ds.hasInter && c.focus ? stages[stages.length - 1] : null;
     st.concl = `${fmt(max)} 条原声中，${fmt(S3.n)} 条谈到产品体验，其中 <b>${pct(S4.n, S3.n)}</b> 含负面体验${S5 ? `；负面属于「${esc(c.focus)}」的有 ${fmt(S5.n)} 条` : ''}${S6 && S6.n ? `，其中 ${fmt(S6.n)} 条是高互动帖，传播风险更大` : ''}`;
     st.tables.funnel = { name: '问题漏斗', aoa: [['阶段', '说明', '消息数', '占上一步', '占全部']].concat(stages.map((s, i) => [s.k, s.d, s.n, i ? pct(s.n, stages[i - 1].n) : '', pct(s.n, max)])) };
-    const fun = `<div class="fun">${stages.map((s, i) => `<div class="fun-r ${i ? '' : 'nc'}" data-st="${i}" ${i ? 'data-tip="点击查看这一步的原声"' : ''}>
-      <div class="fun-k"><b>${esc(s.k)}</b><span>${esc(s.d)}</span></div>
-      <div class="fun-b"><i style="width:${Math.max(5, s.n / max * 100)}%;background:${ramp[Math.min(i, ramp.length - 1)]};color:${i < 2 ? '#191919' : '#fff'}">${fmt(s.n)}</i></div>
-      <div class="fun-v">${i ? `占上一步 <b>${pct(s.n, stages[i - 1].n)}</b><br>占全部 ${pct(s.n, max)}` : '基数'}</div></div>`).join('')}</div>`;
+    // 漏斗图：每层宽度按真实数量比例，相邻两层用斜边连接，显示收窄幅度
+    const W = 1100, cx = 560, maxW = 600, bh = 38, gap = 26, T = 6, minW = 3;
+    const H = T + stages.length * bh + (stages.length - 1) * gap + 6;
+    const wOf = (n) => (n ? Math.max(minW, n / max * maxW) : 0), yOf = (i) => T + i * (bh + gap);
+    let g = '';
+    stages.forEach((s, i) => {
+      const y = yOf(i), w = wOf(s.n), col = ramp[Math.min(i, ramp.length - 1)];
+      if (i) { // 连接段
+        const pw = wOf(stages[i - 1].n), py = yOf(i - 1) + bh;
+        g += `<polygon points="${cx - pw / 2},${py} ${cx + pw / 2},${py} ${cx + w / 2},${y} ${cx - w / 2},${y}" fill="${col}" opacity=".18"/>`;
+        g += `<line x1="${cx - pw / 2}" y1="${py}" x2="${cx - w / 2}" y2="${y}" stroke="${col}" stroke-width="1.5"/><line x1="${cx + pw / 2}" y1="${py}" x2="${cx + w / 2}" y2="${y}" stroke="${col}" stroke-width="1.5"/>`;
+        g += `<text class="ax" x="${cx + Math.max(pw, w) / 2 + 10}" y="${py + gap / 2 + 4}" style="fill:#666">↓ ${pct(s.n, stages[i - 1].n)}</text>`;
+      }
+      g += `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${bh}" rx="3" fill="${col}"/>`;
+      const inside = w > 70;
+      g += `<text x="${inside ? cx : cx + w / 2 + 8}" y="${y + bh / 2 + 5}" text-anchor="${inside ? 'middle' : 'start'}" style="font-size:14px;font-weight:650;fill:${inside && i >= 2 ? '#fff' : '#191919'}">${fmt(s.n)}</text>`;
+      g += `<text class="lab" x="12" y="${y + 15}" style="font-size:13.5px;font-weight:600">${esc(s.k)}</text><text class="lab mut" x="12" y="${y + 32}">${esc(s.d)}</text>`;
+      g += `<text class="ax" x="${W - 12}" y="${y + bh / 2 + 5}" text-anchor="end">占全部 ${pct(s.n, max)}</text>`;
+      if (i) g += `<rect class="hit" x="0" y="${y}" width="${W}" height="${bh}" data-st="${i}" data-tip="${esc(s.k)}：${fmt(s.n)} 条<br>占上一步 ${pct(s.n, stages[i - 1].n)} · 占全部 ${pct(s.n, max)}<br><i>点击查看原声</i>"/>`;
+    });
+    const fun = `<svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg>`;
     // 分组对比
     const byOpts = ['本竞品', '三级品类', '平台', '国家', '价格带', '购买渠道'].filter((d) => nDict(d) >= 2);
     if (!byOpts.includes(c.by)) c.by = byOpts[0] || null;
@@ -203,7 +222,7 @@
     }
     v.innerHTML = `<div class="panel">${head('funnel', '问题漏斗', '每一步都是上一步的子集；颜色越深越聚焦', cats.length ? `聚焦问题 <select id="fFocus">${opt(cats.map((r) => [r.raw, `${r.key}（${r.msg}）`]), c.focus)}</select>` : '')}${fun}
       <div class="note">「产品体验标签」按${esc(P1.replace('一级', ''))}标签树判断，场景、人群等中性标签不算；切换顶部「标签视角」为产品力可改用产品力口径。</div></div>${grp}`;
-    v.querySelectorAll('.fun-r[data-st]').forEach((el) => {
+    v.querySelectorAll('[data-st]').forEach((el) => {
       const j = +el.dataset.st; if (!j) return;
       el.onclick = () => {
         const s = stages[j], ids = new Set();
@@ -312,7 +331,8 @@
         g += `<text class="ax" x="${W - 8}" y="${y + 4}" text-anchor="end" style="fill:#191919;font-weight:600">${ppTxt(x.d)}</text>`;
         g += `<rect class="hit" x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" data-tip="<b>${esc(x.key)}</b><br>${esc(r.a)}：${fmt(x.a)} 条 · ${p1(x.ra)}%<br>${esc(r.b)}：${fmt(x.b)} 条 · ${p1(x.rb)}%<br>变化 ${ppTxt(x.d)}"/>`;
       });
-      chart = `<div class="legend" style="margin:0 0 4px"><span><i style="background:#fff;border:2px solid #9aa0a6;border-radius:50%"></i>基期 ${esc(r.a)}</span><span><i style="background:${sent ? NEG : '#191919'};border-radius:50%"></i>本期 ${esc(r.b)}${sent ? '（红 = 变差）' : ''}</span>${sent ? `<span><i style="background:${POS};border-radius:50%"></i>本期（蓝 = 变好）</span>` : ''}<span style="margin-left:auto">横轴 = 提及率（提到该标签的消息 / 当期消息数），不受声量大小影响</span></div>
+      const few = rows.length < 4 ? `<div class="callout" style="margin:0 0 10px">当前只有 ${rows.length} 个${esc(U.lvLabel(L))}，帕累托看不出集中度。试试切换到更细的层级${levels.filter((l) => l !== L).length ? '（右上角「' + esc(U.lvName(levels[levels.length - 1])) + '」）' : ''}，或放宽筛选。</div>` : '';
+      chart = few + `<div class="legend" style="margin:0 0 4px"><span><i style="background:#fff;border:2px solid #9aa0a6;border-radius:50%"></i>基期 ${esc(r.a)}</span><span><i style="background:${sent ? NEG : '#191919'};border-radius:50%"></i>本期 ${esc(r.b)}${sent ? '（红 = 变差）' : ''}</span>${sent ? `<span><i style="background:${POS};border-radius:50%"></i>本期（蓝 = 变好）</span>` : ''}<span style="margin-left:auto">横轴 = 提及率（提到该标签的消息 / 当期消息数），不受声量大小影响</span></div>
         <svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg>`;
     }
     const unitName = { 月份: '按月', 半月: '按半月', 周: '按周' };
