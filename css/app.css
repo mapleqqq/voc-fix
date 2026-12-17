@@ -160,7 +160,12 @@ table.grid { border-collapse:collapse; font-size:12px; white-space:nowrap; width
 .vmeta { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--faint); }
 .vmeta b { color:var(--text); font-weight:600; }
 .vtitle { font-weight:600; margin:2px 0; }
-.vtext { color:#444; font-size:13px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.vtext { color:#444; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+.vtext.clamp { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.vmore { padding:2px 0; font-size:12px; color:var(--accent); }
+.vops { margin-left:auto; display:inline-flex; gap:12px; align-items:center; }
+.vops .link { font-size:12px; padding:0; }
+mark { background:#fff3b0; color:inherit; padding:0 1px; border-radius:2px; }
 .vtags { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
 .vtag { font-size:11px; padding:1px 8px; border-radius:20px; background:var(--bg); color:var(--muted); }
 .vtag.p { background:#eaf2fd; color:#1b64be; } .vtag.n { background:#fdecec; color:#c62828; }

@@ -136,6 +136,7 @@
   function refresh() {
     const t0 = performance.now();
     st.idx = S.filter(st.ds, st.filters, st.kw, st.idSet);
+    st.detailN = 200;
     st.k = S.kpis(st.ds, st.idx);
     renderKpis();
     VIEWS_R[st.view]();
@@ -384,19 +385,42 @@
     return [...by.values()].sort((a, b) => String(b.r['发布时间']).localeCompare(String(a.r['发布时间'])));
   }
   function renderDetail() {
-    const list = detailData(), shown = list.slice(0, 200);
+    const list = detailData(), N = st.detailN || 200, shown = list.slice(0, N);
     st.tables.detail = { name: '原声明细', aoa: [['Id', '发布时间', '平台', '品牌', '型号', '标题', '消息内容', '标签（情感）', '消息情感', '点赞数', '评论数', '链接']]
       .concat(list.map((o) => [o.r['Id'], o.r['发布时间'], o.r['平台'], o.r['品牌'], [...o.models].join('；'), o.r['标题'], o.r['消息内容'],
         [...o.tags].map(([t, s]) => `${t}(${s})`).join('；'), o.r['消息情感'], o.r['点赞数'], o.r['评论数'], o.r['链接']])) };
+    // 关键词高亮
+    const kw = st.kw ? st.kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    const hl = (t) => { const e = esc(t); return kw ? e.replace(new RegExp(kw, 'gi'), (m) => `<mark>${m}</mark>`) : e; };
+    const all = !!st.expandAll;
+    const toggle = `<div class="seg" id="expAll"><button data-e="0" class="${all ? '' : 'on'}">摘要</button><button data-e="1" class="${all ? 'on' : ''}">全部展开</button></div>`;
     const v = $('v-detail');
-    v.innerHTML = `<div class="panel">${head('detail', '原声明细', `共 ${list.length} 条消息${list.length > 200 ? '，显示最新 200 条，导出为全部' : ''}`)}
-      <div class="vlist">${shown.map((o) => `<div class="vitem">
-        <div class="vmeta"><span>${esc(o.r['发布时间'])}</span><span>${esc(o.r['平台'])}</span><b>${esc([...o.models].join('、') || o.r['品牌'])}</b><span>${esc(o.r['用户名'])}</span>
-          ${o.r['点赞数'] !== '' && o.r['点赞数'] !== undefined ? `<span>赞 ${esc(o.r['点赞数'])}</span>` : ''}${o.r['链接'] ? `<a href="${esc(o.r['链接'])}" target="_blank" rel="noopener">原文 ↗</a>` : ''}</div>
-        ${o.r['标题'] ? `<div class="vtitle">${esc(o.r['标题'])}</div>` : ''}<div class="vtext">${esc(o.r['消息内容'])}</div>
-        <div class="vtags">${[...o.tags].map(([t, s]) => `<span class="vtag ${s === '正面' ? 'p' : s === '负面' ? 'n' : ''}">${esc(t)}</span>`).join('')}</div></div>`).join('') || '<div class="hint">无数据</div>'}</div></div>`;
+    v.innerHTML = `<div class="panel">${head('detail', '原声明细', `共 ${list.length.toLocaleString()} 条消息${list.length > N ? `，显示最新 ${N} 条，导出为全部` : ''}`, toggle)}
+      <div class="vlist">${shown.map((o, i) => `<div class="vitem" data-i="${i}">
+        <div class="vmeta"><span>${esc(o.r['发布时间'])}</span><span>${esc(o.r['平台'])}</span>${o.r['消息类型'] ? `<span>${esc(o.r['消息类型'])}</span>` : ''}<b>${esc([...o.models].join('、') || o.r['品牌'])}</b><span>${esc(o.r['用户名'])}</span>
+          ${o.r['点赞数'] !== '' && o.r['点赞数'] !== undefined ? `<span>赞 ${esc(o.r['点赞数'])}</span>` : ''}
+          <span class="vops"><button class="link vcopy" title="复制标题、正文、链接">复制原文</button>${o.r['链接'] ? `<a href="${esc(o.r['链接'])}" target="_blank" rel="noopener" title="原帖可能已删除，正文以本页为准">原文 ↗</a>` : ''}</span></div>
+        ${o.r['标题'] ? `<div class="vtitle">${hl(o.r['标题'])}</div>` : ''}<div class="vtext ${all ? '' : 'clamp'}">${hl(o.r['消息内容'])}</div>
+        <button class="link vmore hidden">展开全文 ▾</button>
+        <div class="vtags">${[...o.tags].map(([t, s]) => `<span class="vtag ${s === '正面' ? 'p' : s === '负面' ? 'n' : ''}">${esc(t)}</span>`).join('')}</div></div>`).join('') || '<div class="hint">无数据</div>'}</div>
+      ${list.length > N ? `<div style="text-align:center;margin-top:12px"><button class="mini" id="moreDetail">再显示 200 条（还有 ${(list.length - N).toLocaleString()} 条）</button></div>` : ''}</div>`;
+    // 只有被截断的才显示「展开全文」
+    v.querySelectorAll('.vitem').forEach((it) => {
+      const tx = it.querySelector('.vtext'), btn = it.querySelector('.vmore');
+      if (tx.classList.contains('clamp') && tx.scrollHeight > tx.clientHeight + 2) btn.classList.remove('hidden');
+      btn.onclick = () => { const c = tx.classList.toggle('clamp'); btn.textContent = c ? '展开全文 ▾' : '收起 ▴'; };
+      it.querySelector('.vcopy').onclick = () => {
+        const o = shown[+it.dataset.i];
+        const text = [o.r['标题'], o.r['消息内容'], `—— ${o.r['用户名'] || ''} ${o.r['发布时间'] || ''} ${o.r['平台'] || ''}`, o.r['链接']].filter(Boolean).join('\n');
+        const done = () => App.toast('已复制原文');
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done)); else fallbackCopy(text, done);
+      };
+    });
+    $('expAll').onclick = (e) => { if (e.target.dataset.e !== undefined) { st.expandAll = e.target.dataset.e === '1'; renderDetail(); } };
+    const more = $('moreDetail'); if (more) more.onclick = () => { st.detailN = N + 200; renderDetail(); };
     bindActs(v);
   }
+  function fallbackCopy(text, done) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); }
 
   // ---------- 导出全部 ----------
   $('exportAll').onclick = () => {
